@@ -125,3 +125,10 @@ Each step must end runnable and checked.
 - Deploy files: `deploy/` (bootstrap, deploy, backup, systemd units, Caddyfile, models.sha256, aws/setup.sh + policies), `tools/server.sh`, `tools/push-models.sh`, `scripts/smoke_test.py` (passes on a clean local DB).
 - Git repo created and pushed (private): github.com/VarunNarayanJain12/gate-prototype. `data/` and `models/*.onnx` are not in git.
 - Next: user runs deploy/aws/setup.sh in AWS CloudShell (admin + MFA), adds DNS A record, makes a gate-deployer access key; then push models, bootstrap, add deploy key to repo, deploy, smoke test.
+
+## 2026-12-23 (late) - POC deployed
+- Live: https://gatedemo.varunnarayanjain.me (AWS ap-southeast-1, t4g.small, Ubuntu 24.04 Arm, Elastic IP 18.140.135.136, Caddy + Let's Encrypt, one uvicorn worker, SQLite in /opt/gate/data). Deployed commit c7447dc via tools/server.sh --deploy.
+- AWS set up by hand in the console (CloudShell blocked on new accounts): 2 S3 buckets (models, backups with 30-day expiry), role gate-server, user gate-deployer (profile gate-deployer on this PC), SG gate-web (80/443 only), Namecheap A record gatedemo.
+- Smoke test passes on the live URL (13/13). Memory after load: ~1.1 GB used of 1.8 GB, swap unused; process RSS ~790 MB. Manual backup to S3 works (516 KB).
+- Timing: 4.5 MB phone photo takes ~12 s from this PC, mostly upload (tiny request 1.2 s; server read of a blank image 0.2 s). Idea: shrink photos in the browser before upload.
+- Not yet done: webcam over HTTPS in a real browser, reboot test, backup restore drill, demo data/rehearsal, face-scan speed on server (2.5 s for one scan including upload).
