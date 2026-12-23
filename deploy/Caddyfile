@@ -1,0 +1,31 @@
+# One address for the whole demo. Caddy gets and renews the HTTPS certificate by itself
+# (Let's Encrypt) once the DNS record points at this server.
+gatedemo.varunnarayanjain.me {
+	encode zstd gzip
+
+	# Photo uploads: the app accepts up to 15 MB per file; allow a few files per request.
+	request_body {
+		max_size 40MB
+	}
+
+	reverse_proxy 127.0.0.1:8000 {
+		# Face and plate scans take a moment on a small server.
+		transport http {
+			response_header_timeout 120s
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	log {
+		output file /var/log/caddy/gate.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}

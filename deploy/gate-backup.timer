@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the Gate backup every night
+
+[Timer]
+# Server clock is UTC: 22:00 UTC = 00:00 in Harare (CAT, UTC+2).
+OnCalendar=*-*-* 22:00:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

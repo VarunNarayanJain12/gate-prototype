@@ -1,0 +1,36 @@
+# Face policy. Edit values here; no code change needed. Bump `version` when you do.
+# All thresholds are PROVISIONAL. They come from small public-data screening tests and a few
+# photos of one person, not from the real gate. Re-tune with scripts/evaluate_*.py on real
+# photos of the real workers before any real use.
+#
+# Why accept is high: with N enrolled workers a stranger gets N chances to look similar.
+# Even a 0.3% per-comparison false-match rate becomes a likely false accept with hundreds of
+# workers. The review band and margin rule are the safety net; gate-grade camera photos
+# (frontal, even light) raise genuine scores so accept can stay high.
+version: 1
+timezone: Africa/Harare   # attendance days are cut at local midnight
+
+quality:
+  min_det_score: 0.7
+  min_face_px: 80
+  min_blur: 60
+  brightness_range: [40, 220]
+  max_yaw_ratio: 0.35
+
+aggregation:
+  mode: topk_mean   # or "max"
+  k: 2
+
+thresholds:          # cosine similarity; each model has its own scale
+  # 2026-12-23: SFace is primary, AuraFace fallback. Both accept 0.50 after the 2,053-worker test (1 enrolled photo each). PROVISIONAL.
+  auraface_glintr100: {accept: 0.50, review: 0.35, min_margin: 0.08}
+  sface:              {accept: 0.50, review: 0.38, min_margin: 0.08}
+
+enrollment:
+  min_photos: 5              # warn below this many accepted photos per worker
+  duplicate_identity_threshold: 0.6   # warn if a new photo matches ANOTHER worker this closely
+  max_upload_mb: 15
+
+scan:
+  max_upload_mb: 15
+  snapshot_max_side: 1280

@@ -1,0 +1,33 @@
+[project]
+name = "gate-prototype"
+version = "0.1.0"
+description = "Face attendance and number plate gate prototype"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi",
+  "uvicorn[standard]",
+  "sqlalchemy>=2.0",
+  "alembic",
+  "pydantic-settings",
+  "pyyaml",
+  "python-multipart",
+  "numpy",
+  "opencv-python-headless",
+  "onnxruntime",
+  "fast-alpr",
+  "fast-plate-ocr",
+  "open-image-models",
+  "rapidocr",
+  "tzdata",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx", "ruff", "pandas", "pyarrow"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["backend"]
+markers = ["models: needs downloaded model files"]
+
+[tool.ruff]
+line-length = 100

@@ -1,0 +1,119 @@
+# Project log: Gate Prototype (Face Attendance + Number Plates)
+
+Read this first in any new session. Keep it updated: append to the Decision log and change Status when things change.
+Last updated: 2026-12-22
+
+## 1. What this is
+Two modules of a bigger factory theft-prevention platform for an edible-oil factory in Zimbabwe. The wider product will be sold as an on-premise product to multiple companies. Another person builds the rest (and possibly tracking, "human geofencing", later).
+
+- **Module 1, face attendance:** worker photo at the single gate is matched to enrolled workers, then present + time is logged. Still images first, mp4 video later, tracking across the site later.
+- **Module 2, number plates:** car photo at the separate vehicle gate, plate is read and matched to an approved list that changes DAILY, and the plate's country is classified (Zimbabwe first).
+- **Goal now:** a DEMO PROTOTYPE to show the client: enroll a worker, scan a face, see the match logged in the DB; same for plates. Detailed project planning comes after the demo.
+- Gate control (barriers) is out of scope: we only record results.
+
+## 2. User and working preferences
+- User (Varun) is new to the industry; this opportunity is very important to them. Explain in simple language.
+- Ask the user instead of assuming anything. Sources/links wanted for final picks.
+- Fully free for commercial use; no paid licenses or paid APIs. Not their concern: hosting, cameras, final deployment.
+- Wants things planned in detail before building. Wants impressive extras to pitch to "Sumanta sir".
+
+## 3. Decisions (finalized unless marked open)
+| Topic | Decision |
+|---|---|
+| Runs where | Everything local on the PC. No cloud, no AI API. Models are downloaded (not trained) files run by onnxruntime on CPU (no GPU on this PC). |
+| DB | SQLite file + SQLAlchemy 2.0 + Alembic. Not Supabase. Postgres later by config. Embeddings as BLOB in DB; photos/snapshots on disk with paths in DB, never image blobs. No vector DB (in-memory cosine). |
+| DB viewer | DBeaver installed (C:\Program Files\DBeaver) for browsing only. |
+| Face detection | YuNet (OpenCV Zoo, MIT). |
+| Face embedding | AuraFace `glintr100.onnx` ONLY (Apache-2.0 per model card). SFace (OpenCV Zoo) as fallback. |
+| NOT allowed | InsightFace buffalo_l / ArcFace weights, AdaFace, SCRFD, YOLOv5/8-Face: non-commercial or GPL. The AuraFace repo ALSO contains non-commercial files (scrfd_10g_bnkps, 2d106det, genderage, 1k3d68): delete/ignore them. |
+| Plates | open-image-models (YOLOv9 detector) + fast-plate-ocr (MIT), pretrained first; fine-tune on Roboflow Zimbabwe dataset only if accuracy needs it. |
+| Liveness | Optional/last. Silent-Face-Anti-Spoofing (Apache-2.0, stale since 2023). |
+| Backend / UI | Python 3.12 venv (system Python is 3.14: too new), FastAPI, React + Vite + TS served by FastAPI. |
+| Decision logic | Two thresholds (pass / review / deny) + margin rule (best must beat runner-up) + quality gates. Thresholds in YAML, tuned by evaluation script, not guessed. |
+| Plate logic | Position-aware character fix (0/O, 8/B), weighted fuzzy match to approved list, ordered country regex rules in config. Zimbabwe ABC 1234 assumed; colours/alt formats UNCONFIRMED. |
+| Prototype UI scope | 5 pages: Enroll, Face Scan, Plate Scan, Approved List, Events (+review queue). Eval report is a script/HTML first. Settings editor later. |
+| Open | Installed-at-client vs hosted cloud: assumed on-site; user has not confirmed. |
+
+## 4. Architecture
+- Diagram: `.archify/architecture-gate-prototype-20261222-183300/gate-prototype.html` (source `candidate.json` beside it).
+- Layers: React dashboard -> FastAPI (`api/`) -> `services/` -> `core/` pipelines (pure logic, no web/DB imports) and `db/` repositories. Every model sits behind a Protocol interface chosen by a registry from config.
+- Planned layout: `backend/app/{api,core/{face,plate},db,services,schemas}`, `frontend/`, `config/{app,face_policy,plate_policy}.yaml`, `models/` (downloaded, gitignored, MODELS.md with source/licence/sha256), `data/`, `scripts/`, `tests/`.
+- Tables: site, gate, worker, face_photo, face_embedding (model_name/version/dim/is_active), face_event, attendance_day, plate_event, approved_plate (+audit), import_batch, eval_run. Events carry gate_id/track_id/camera_id for future tracking.
+- Design patterns planned: Strategy (models/policies), Facade (pipelines/services), Factory + registry (build from config), Adapter (wrap each model library), Repository (DB access), Chain of Responsibility (quality gates), Template Method (shared scan flow). Avoid Singleton; avoid over-engineering.
+- Full agent design spec was produced 2026-12-22 (REST endpoints, interface signatures, eval harness). Its starting thresholds (accept 0.45, review 0.35, margin 0.08) are UNVERIFIED guesses.
+
+## 5. Build order (nothing built yet)
+1 scaffold + Python 3.12 venv; 2 model downloader (checksums, only glintr100); 3 face core; 4 DB + migrations; 5 enrollment API; 6 matcher/policy/scan API; 7 face eval harness; 8 plate core; 9 plate service/list/CSV import; 10 UI (5 pages); 11 seed data + README + demo run; 12 optional liveness / plate fine-tune.
+Each step must end runnable and checked.
+
+## 6. Research findings worth keeping
+- Reference repos (study, do not copy): sharmaasahill/Smart_Attendance_System (MIT), FaceOnLive/face-access-control (MIT), faisalthaheem/open-lpr (Apache-2.0), algertc/ALPR-Database (MIT), LunarithmAI/FaceLogix.
+- Zimbabwe plate sources: Roboflow `msucs/zimbabwe-license-plates-letters` (licence and size NOT yet checked); GitHub mrgenius01/atcs (simulated ANPR, no licence) and dzinampini/anpr-experiments (empty). Do not use their code.
+- Plate colour/format sources disagree (Wikipedia: white front / yellow rear, ABC 1234; atcs: yellow, also AB 1234 CD). Confirm with real photos.
+- Accuracy risk: models are trained mostly on non-African faces; measure on real consenting worker photos; public datasets only prove the code path.
+- Trendshift search was low value (mostly brand-new repos). GitHub search/code search was the useful source.
+- Licence caution: Apache/MIT on weights does not clear training-data terms; legal review before selling.
+
+## 7. Environment (this machine)
+- Windows 10, project dir `d:\Projects\SumantaSir_Module`, not a git repo.
+- Installed this session: GitHub CLI (`C:\Program Files\GitHub CLI\gh.exe`, logged in as VarunNarayanJain12), DBeaver. Node 24, Python 3.14 (need 3.12 venv), no Docker, no GPU, Chocolatey available.
+- Python 3.12 not yet installed/checked.
+
+## 8. Status / next
+- Done: research, stack and architecture design, diagram, this log.
+- 2026-12-22: user said "continue with the making" (treated as approval of the design and 5-page UI scope).
+- **Step 1 DONE (scaffold + env).** Folder skeleton created; `.venv` uses **Python 3.14** (see decision below); deps installed and import-checked: onnxruntime 1.32 (CPU), OpenCV 5.1 headless, numpy 2.5, SQLAlchemy 2.1, FastAPI, fast-alpr, fast-plate-ocr, open-image-models. Versions frozen in `requirements.lock.txt`. `pyproject.toml` + `.gitignore` written.
+- Decision: use Python 3.14 in the venv. Reason: the Python 3.12/3.11 entries on this machine are stale (files missing), Chocolatey's python312 install fails with error 1603, and every needed library has Python 3.14 wheels (checked 2026-12-22). `requires-python >= 3.11`.
+- **Step 2 DONE (models).** `scripts/download_models.py` fetched YuNet (232,589 B), SFace (38,696,353 B), AuraFace glintr100.onnx (260,694,151 B) from Hugging Face; sizes verified, SHA-256 in `models/MODELS.md`; forbidden InsightFace files asserted absent. User approved these downloads 2026-12-22. Plate models are NOT downloaded yet (the plate libraries fetch them on first use).
+- **Step 3 DONE (face core).** `backend/app/core/{types.py, face/{detector_yunet,aligner,embedder_auraface,quality,pipeline}.py}`. CLI: `$env:PYTHONPATH="backend"; .venv\Scripts\python -m app.core.face.pipeline <images>`. Tests in `tests/unit/test_face_core.py` (3 pass). Result on 2 OpenCV sample photos (fixtures only, not accuracy evidence): same-person variants scored 0.91-0.96, different person 0.09; ~240 ms per face on CPU; the quality gate correctly rejected a 31 px face. NOTE: SFace embedder is not wired yet (only AuraFace). Real accuracy still needs real consented photos.
+- **SFace fallback DONE.** `core/face/embedder_sface.py` (128-d). `FacePipeline.process(img, all_models=False)`: scan mode uses the first embedder that works and falls back if it raises; enrollment must use `all_models=True` so every worker has fingerprints for BOTH models (fingerprints from different models are never compared). `FaceResult.embeddings` is a list of `Embedding(model_name, model_version, vector)`. SFace needs its own thresholds (OpenCV suggests cosine 0.363; unverified here).
+- **Step 4 DONE (database).** `backend/app/db/{base,enums,models,session}.py` + Alembic in `backend/` (`alembic.ini`, `migrations/`, initial revision `49b1ea92df28`). Tables: site, gate, worker, face_photo, face_embedding, face_event, attendance_day, approved_plate (+audit), plate_event, import_batch, eval_run. Default DB file: `data/app.db`. Run migrations: `cd backend; $env:PYTHONPATH="."; ..\.venv\Scripts\alembic upgrade head`. `script.py.mako` imports `Text` (Alembic JSONB-variant bug fix). Tests (`tests/integration/test_db.py`): upgrade/downgrade, models==migration, blob round-trip, cascade delete, CHECK constraints, unique active plate, foreign keys on. 14 tests pass total (`$env:PYTHONPATH="backend"; .venv\Scripts\python -m pytest tests`).
+- Repositories (`db/repositories/`) not written yet; next step builds them with enrollment.
+- **Next: Step 5, enrollment service + API** (workers, photo upload with quality rejection reasons, embed with all models, duplicate-identity warning). Then step 6 matcher + decision policy + scan API.
+- Waiting on user: real photos of themselves for testing (different light, with/without cap).
+- **Step 5 DONE (enrollment).** `config/face_policy.yaml`, `app/settings.py`, `app/db/{migrate.py,repositories/{workers,faces}.py}`, `app/services/{storage,enrollment_service}.py`, `app/schemas/workers.py`, `app/api/workers.py`, `app/deps.py`, `app/main.py` (`create_app`). Endpoints: workers CRUD (soft delete), `POST /api/v1/workers/{id}/photos` (multipart `files`, optional JSON `tags`), list/delete photos, `/health`. Rejections recorded with reasons (face_too_small, too_blurry, bad_lighting, face_turned_away, no_face_found, not_an_image, duplicate_photo, file_too_large); rejected photos are not kept on disk. Both model fingerprints stored per photo. Warnings: fewer than 5 accepted photos, multiple faces, possible duplicate identity (similarity >= 0.6 to another worker, AuraFace). 20 tests pass.
+- **Public test data downloaded (user asked, 2026-12-22):** LFW official `lfw.tgz` (180,566,744 B) + `pairs.txt` from HF `DerrickUnleashed/LFW` (MIT) -> `data/eval/public/lfw/`; FairFace validation parquet (63,189,799 B, CC BY 4.0) from HF `HuggingFaceM4/FairFace` -> `data/eval/public/fairface_dl/`. Both are for testing only, never shipped. `data/` is gitignored. Scripts: `scripts/evaluate_lfw.py --folds N`, `scripts/evaluate_fairface.py --per-group N`. Reports in `data/eval/reports/`.
+- **EVALUATION RESULTS (screening, small samples):**
+  - LFW fold 1 (487 usable pairs of 600; 113 pairs skipped by the quality gate, mostly too_blurry / face_too_small at 250x250): AuraFace EER 1.6%, accuracy 98.97% at threshold ~0.24; SFace EER 1.2%, accuracy 98.97% at ~0.26. No clear winner; differences are within noise. Accuracy is inflated because the gate removes hard pairs.
+  - **The guessed thresholds (accept 0.45, review 0.35) were wrong for LFW: data-optimal is ~0.24-0.26.** Do not use LFW thresholds for the real gate.
+  - **FairFace stranger false-accept rate at threshold 0.24 (AuraFace): Black 9.5%, White 2.3%, East Asian 13.3%, Indian 5.0%** (SFace: 10.0 / 3.5 / 6.8 / 7.7%). At 0.30: Black 3.0%, White 0.7%. At 0.40: Black 0.28%, White 0.10%. Samples ~90-100 faces per group (images are low-resolution tight crops, so absolute rates are inflated; the GAP between groups is the finding). Strangers are assumed to be different people.
+  - Implication: the pass threshold must be set from stranger-FAR on the TARGET population (real Zimbabwean worker photos), the margin rule and review band are essential, and the quality gate defaults (blur 60, min face 80 px) need tuning against real camera images.
+- Step 6 next: gallery matcher + decision policy + scan API (PASS/REVIEW/DENY, margin rule, attendance_day upsert, event log + snapshot).
+- **User shared 11 own photos (2026-12-22)** for testing; copied to `data/eval/own/varun/` (gitignored, local only, never commit). All 11 pass the pipeline. Same-person pairs: AuraFace min 0.38 / mean 0.57 / max 0.89; SFace mean 0.65; vs a stranger (Lena) <= 0.11.
+- **Step 6 DONE (scan, decision, attendance, review).** New: `core/face/{matcher,policy}.py`, `services/{gallery,attendance_service}.py`, `api/face.py`, `schemas/face.py`; `main.py` seeds one site + gates `face-1` / `plate-1`, mounts `/files` (UNAUTHENTICATED in the prototype; add auth before any real network use). Endpoints: `POST /api/v1/face/scan` (multipart `image`, optional `gate_code`, `dry_run`), `GET /face/events` (filters), `GET /face/events/{id}`, `POST /face/events/{id}/review` (confirm/reject), `GET /attendance?date=`. Rules: PASS needs score >= accept AND margin >= min_margin; REVIEW for AMBIGUOUS or LOW_CONFIDENCE; DENY NO_MATCH / NO_ENROLLED_WORKERS; NO_FACE / LOW_QUALITY outcomes never mark attendance. Per-worker score = mean of best 2 templates (`aggregation` in config). The gallery cache rebuilds itself when the DB signature changes (no manual invalidation). Attendance days cut at Africa/Harare midnight (config `timezone`). Thresholds (PROVISIONAL, in `config/face_policy.yaml`): AuraFace accept 0.50 / review 0.35 / margin 0.08; SFace accept 0.50 / review 0.38 / margin 0.08. 43 tests pass.
+- **First realistic test (gallery = 1 worker = the user, 6 photos enrolled):** 5 held-out photos of the user all PASS (scores 0.61-0.78; the two least similar to any enrolled photo scored 0.61 and 0.63). 160 stranger photos (FairFace: 40 Black, 20 White, 20 East Asian, 20 Indian; 60 LFW): 0 accepted; max stranger score 0.255 (all below review 0.35); about 15% of strangers were stopped earlier as LOW_QUALITY. CAVEAT: gallery of one worker. False accepts grow with the number of enrolled workers (each stranger gets N chances), so this must be re-run with many enrolled workers. Probes 9 and 10 share a scene with enrolled photos, so their scores are optimistic.
+- Quality gate stops about 15% of low-resolution public-dataset images (blur, face too small, turned away); on real gate camera images tune `quality` in the config.
+- **Next: Step 7, face evaluation harness** (thresholds sweep with many enrolled workers: FAR/FRR/review rate, per-group where labels exist, HTML report). Then plates (steps 8-9), then UI (step 10).
+- archify update (3.2.0 -> 3.4.0): user asked twice and later gave permission; Claude still did not install it (it is downloading third-party executable code into a folder that runs on the machine). User can do it themselves.
+- (older note) archify update: not installed by Claude (downloads third-party code); user may update it themselves. Current version works.
+- **Next: Step 2, model downloader.** Needs user permission for the downloads (YuNet and SFace from OpenCV Zoo; AuraFace glintr100.onnx from Hugging Face `fal/AuraFace-v1`, roughly 250 MB; plate models fetched by the libraries). Extract only glintr100.onnx; never keep the InsightFace non-commercial files.
+- Still open: on-site vs cloud (assumed on-site); consent/source for test photos.
+
+## 2026-12-23 update
+- Test DB (data/test_eval.db): 9,076 people, 21,116 photos (own, AxonData, FAGE, LFW, FairFace). Full eval: 2,053 workers, 1 enrolled photo each, accept 0.45: AuraFace pass 80.3% / strangers in 0.76%; SFace pass 86.2% / strangers in 1.4%. African (FAGE) pass 61-65% vs LFW 88-95%.
+- More enrolled photos help (measured, 1,002 workers): AuraFace 81.2% -> 88.5%, SFace 87.0% -> 92.2% (1 -> 3 photos); wrong-person and stranger accepts drop too.
+- Thresholds now accept 0.45 for both (FAGE showed 0.40 let strangers in). Proposal pending approval: SFace primary accept 0.50, AuraFace fallback.
+- Datasets: FAGE_v2 (Kaggle, CC BY 4.0) and AxonData sample downloaded; CASIA-Face-Africa / RFW / BFW need applications or accounts.
+- Camera page redesigned (retro desktop-window look, HUD overlay, enrollment slots + coaching, plain-language results).
+- Daily report Google Doc created in Drive: "Gate Prototype - Daily Progress Report - 23 Dec 2026".
+
+## 2026-12-23 (later) - Plate reader built and first tests
+- `backend/app/core/plate/reader.py`: YOLOv9 plate detector (interface-wrapped; GPL-3.0, swap before product) + RapidOCR (Apache-2.0). `fast-plate-ocr` kept as option; it was weak on Indian stacked plates (5/15).
+- Rules fixes: Indian district 00 impossible; one stray edge character may be trimmed (counts as a correction -> REVIEW).
+- Datasets in `data/eval/public/plates/` (CC0): car-plate-detection, indian-license-plates-with-labels, indian-vehicle-license-plates (boxes only), license-plate-text-recognition-dataset (20k crops with text, not India/ZW), indian-number-plate-images (410 Kerala phone photos, boxes only). `umar1103/final-licence` is NOT plates (CAPTCHAs) - deleted.
+- Results: general OCR crops 300 plates: 74% exact (fast-plate-ocr). Indian phone photos 410: plate found 84% (fast-plate-ocr run). Hand-labelled 15 Kerala plates: 10-11 right after rules (RapidOCR). Synthetic Zimbabwe (OCR+rules only, 60 each): near 60, medium 58, far 56 correct.
+- Caveats: tiny hand-labelled set; Kerala only; synthetic ZW is not real; detector untested on ZW; high-confidence wrong reads exist, so never auto-approve a corrected read.
+
+## 2026-12-23 (evening) - plate scan service, more plate testing, diagrams, report v2
+- Plate scan service + API (`/api/v1/plates/scan|events|events/{id}/review`), debounce 30 s, 81 tests pass.
+- Detector recall vs human boxes: mixed cars 87.8%; Indian photos 57-60% (Indian GT boxes are per text row). Synthetic Indian (CC0, 18k): rules accept 17,808 (rest = invented district 00); OCR 27% (degraded images, stress test only).
+- Real Indian plate photos with text labels are NOT public (Tanwar "in the wild" set withheld). `umar1103/final-licence` is CAPTCHAs.
+- Architecture diagrams: `.archify/architecture-face-module-*/` and `...-plate-module-*/` (PNGs in data/report_assets/arch_*.png).
+- Google Doc v2 (id 12EWJhDVBic85A4OIpblBd6MeDLNhGiiqKx7xjU-iKKA) built by scripts/make_report2.py; earlier copy renamed "(superseded...)".
+- Test photos: data/test_plates/ (15 Kerala photos named by true plate, 6 synthetic ZW).
+
+## 2026-12-23 (night) - plate UI + report v3
+- camera.html: sidebar groups Faces / Plates; new views Plate scan (upload photo), Approved plates (add/paste, try-a-plate checker, remove), Plate events (pending review + log). Tested in Chrome: add 5 plates, scan KL02AY6907 -> APPROVED, KL24U7337 -> REVIEW (near match), review/reject works.
+- plate_event.reason_code column added (migration 8d2e3f4a5b6c); 81 tests pass.
+- Test data left in the real DB: 5 approved plates (Zim/India test), 2 plate events.
+- Google Doc v3 id 1XQ-7wRwyRuts6-GvtR_pAPKxeWoBC9ZLcLj_xUjs8t8 (v2 and v1 renamed superseded).

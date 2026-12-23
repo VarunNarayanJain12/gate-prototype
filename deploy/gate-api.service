@@ -1,0 +1,31 @@
+[Unit]
+Description=Gate prototype API (face attendance + number plates)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=gate
+Group=gate
+WorkingDirectory=/opt/gate/app
+Environment=PYTHONPATH=/opt/gate/app/backend
+Environment=PYTHONUNBUFFERED=1
+Environment=HOME=/opt/gate/home
+Environment=GATE_DATA_DIR=/opt/gate/data
+Environment=GATE_MODELS_DIR=/opt/gate/models
+Environment=GATE_DB_URL=sqlite:////opt/gate/data/app.db
+Environment=GATE_PRELOAD_PLATE_MODELS=true
+# ONE worker on purpose: every worker would load ~800 MB of models, and SQLite has a single writer.
+ExecStart=/opt/gate/app/.venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=always
+RestartSec=3
+# Loading the models takes a while on a small server.
+TimeoutStartSec=300
+# Hardening: the app can only write to its own data, cache and Python folders.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/gate/data /opt/gate/home /opt/gate/app/.venv
+
+[Install]
+WantedBy=multi-user.target

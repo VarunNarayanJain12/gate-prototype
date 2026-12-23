@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gate terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink:#3a2626; --cream:#f7ead4; --peach:#fbe2c4; --paper:#fff6e6; --line:#dcc1a3;
+    --teal:#63bdb2; --teal-deep:#2f8f87; --hud:#38e8d4; --orange:#ef8a3c;
+    --pass:#4fb26a; --review:#e9b53a; --deny:#d9574f; --mute:#8a6f63;
+    --pixel:'Silkscreen','Courier New',monospace; --mono:'DM Mono','Courier New',monospace;
+    --s1:4px; --s2:8px; --s3:16px; --s4:24px; --s5:32px;      /* one spacing scale */
+    --rail:224px;
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { background:var(--cream); }
+  body { margin:0; color:var(--ink); font:14px/1.5 var(--mono); min-height:100vh; background:var(--cream); }
+  :focus-visible { outline:3px solid var(--orange); outline-offset:2px; }
+  h1,h2,h3,p { margin:0; }
+
+  /* ---------- shell: sidebar + workspace ---------- */
+  .shell { display:grid; grid-template-columns:var(--rail) minmax(0,1fr); min-height:100vh; }
+  .rail { background:var(--teal); border-right:3px solid var(--ink); display:flex; flex-direction:column; padding:var(--s3); gap:var(--s3);
+    position:sticky; top:0; height:100vh; }
+  .brand { background:var(--paper); border:3px solid var(--ink); border-radius:10px; box-shadow:4px 4px 0 var(--ink); padding:var(--s2) var(--s3); }
+  .brand b { display:block; font:700 15px/1.2 var(--pixel); }
+  .brand span { font-size:12px; color:var(--mute); }
+  nav { display:grid; gap:var(--s2); }
+  nav a { display:flex; align-items:center; justify-content:space-between; gap:var(--s2); padding:10px var(--s3); text-decoration:none; color:var(--ink);
+    border:3px solid transparent; border-radius:10px; font-weight:500; }
+  nav a:hover { background:#ffffff55; }
+  nav a[aria-current=page] { background:var(--paper); border-color:var(--ink); box-shadow:3px 3px 0 var(--ink); font-weight:500; }
+  .count { font-size:12px; min-width:24px; text-align:center; background:var(--paper); border:2px solid var(--ink); border-radius:999px; padding:0 7px; }
+  .count.alert { background:var(--orange); }
+  .rail .grow { flex:1; }
+  .status { background:var(--paper); border:3px solid var(--ink); border-radius:10px; padding:var(--s2) var(--s3); font-size:12px; display:grid; gap:var(--s1); }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--mute); margin-right:6px; }
+  .dot.ok { background:var(--pass); } .dot.bad { background:var(--deny); }
+
+  .work { padding:var(--s4) var(--s5) var(--s5); max-width:1180px; width:100%; }
+  .head { display:flex; align-items:flex-end; justify-content:space-between; gap:var(--s3); margin-bottom:var(--s4); flex-wrap:wrap; }
+  .head h1 { font:700 22px/1.1 var(--pixel); }
+  .head p { color:var(--mute); margin-top:var(--s1); max-width:60ch; }
+  .view { display:none; } .view.on { display:block; }
+  .split { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:var(--s4); align-items:start; }
+
+  @media (max-width:900px){
+    .shell { grid-template-columns:1fr; }
+    .rail { position:static; height:auto; flex-direction:row; flex-wrap:wrap; align-items:center; padding:var(--s2) var(--s3); border-right:0; border-bottom:3px solid var(--ink); }
+    .brand { display:none; } .rail .grow, .status { display:none; }
+    nav { display:flex; overflow-x:auto; gap:var(--s1); width:100%; } nav a { padding:8px 12px; white-space:nowrap; }
+    .work { padding:var(--s3); } .split { grid-template-columns:1fr; }
+  }
+
+  /* ---------- window: the one container used everywhere ---------- */
+  .win { background:var(--peach); border:3px solid var(--ink); border-radius:12px; box-shadow:5px 5px 0 var(--ink); overflow:hidden; }
+  .win + .win { margin-top:var(--s4); }
+  .bar { display:flex; align-items:center; gap:var(--s2); padding:7px var(--s3); background:var(--paper); border-bottom:3px solid var(--ink); }
+  .bar h2 { font:700 13px/1 var(--pixel); flex:1; }
+  .tag { font-size:12px; background:var(--peach); border:2px solid var(--ink); border-radius:999px; padding:0 9px; }
+  .body { padding:var(--s3); }
+  .note { color:var(--mute); font-size:13px; }
+  .stack { display:grid; gap:var(--s3); }
+
+  /* ---------- buttons: primary / secondary only ---------- */
+  .btn { font:700 12px/1 var(--pixel); background:var(--paper); color:var(--ink); border:3px solid var(--ink); border-radius:8px; padding:11px var(--s3);
+    box-shadow:3px 3px 0 var(--ink); cursor:pointer; transition:transform .06s, box-shadow .06s; }
+  .btn:hover:not(:disabled) { background:#fff; }
+  .btn:active:not(:disabled) { transform:translate(3px,3px); box-shadow:0 0 0 var(--ink); }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .btn.primary { background:var(--orange); }
+  .btn.sm { padding:8px 11px; font-size:11px; box-shadow:2px 2px 0 var(--ink); }
+  .row { display:flex; gap:var(--s2); flex-wrap:wrap; align-items:center; }
+
+  /* ---------- camera ---------- */
+  .stage { position:relative; background:#10201f; border:3px solid var(--ink); border-radius:8px; aspect-ratio:4/3; overflow:hidden; }
+  video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); display:block; }
+  .rec { position:absolute; left:12px; top:12px; display:flex; align-items:center; gap:8px; background:#0c0c0c; color:#fff; padding:5px 12px; border-radius:999px; font-size:12px; }
+  .rec .r { width:9px; height:9px; border-radius:50%; background:#ff3b30; } .rec.on .r { animation:blink 1.4s steps(2) infinite; }
+  @keyframes blink { 50% { opacity:.25; } }
+  .hud { position:absolute; inset:0; pointer-events:none; --c:var(--hud); }
+  .hud[data-state=PASS] { --c:var(--pass); } .hud[data-state=REVIEW] { --c:var(--review); } .hud[data-state=DENY] { --c:var(--deny); }
+  .hud .k { position:absolute; width:15%; aspect-ratio:1; border:0 solid var(--c); transition:border-color .2s; }
+  .k1 { left:7%; top:9%; border-left-width:5px !important; border-top-width:5px !important; } .k2 { right:7%; top:9%; border-right-width:5px !important; border-top-width:5px !important; }
+  .k3 { left:7%; bottom:9%; border-left-width:5px !important; border-bottom-width:5px !important; } .k4 { right:7%; bottom:9%; border-right-width:5px !important; border-bottom-width:5px !important; }
+  .hud .ring { position:absolute; left:50%; top:50%; width:62%; aspect-ratio:1; transform:translate(-50%,-50%); border:2px dashed var(--c); border-radius:50%; opacity:.7; }
+  .hud .line { position:absolute; left:12%; right:12%; top:20%; height:3px; background:var(--c); box-shadow:0 0 12px var(--c); opacity:0; }
+  .stage.scanning .line { opacity:1; animation:sweep 1.1s ease-in-out infinite alternate; } @keyframes sweep { to { top:80%; } }
+  .hud .who { position:absolute; left:50%; bottom:12%; transform:translateX(-50%); color:var(--c); font:700 13px/1.3 var(--pixel); background:#0009; padding:4px 10px; border-radius:6px; white-space:nowrap; max-width:90%; overflow:hidden; text-overflow:ellipsis; }
+  .off { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:var(--s3); text-align:center; background:#10201f; color:var(--paper); padding:var(--s3); }
+  .off p { max-width:34ch; } .off .err { color:#ffb4a8; }
+  .deck { margin-top:var(--s3); display:flex; align-items:center; gap:var(--s3); background:#0c0c0c; color:#fff; border-radius:999px; padding:8px 12px 8px 18px; }
+  .deck .time { display:flex; align-items:center; gap:8px; min-width:88px; font-variant-numeric:tabular-nums; } .deck .time .r { width:9px; height:9px; border-radius:50%; background:#ff3b30; }
+  .deck .mid { flex:1; text-align:center; color:#b9b0a8; font-size:12px; }
+  .round { height:44px; min-width:44px; border-radius:999px; border:0; cursor:pointer; display:grid; place-items:center; color:#fff; background:#2b2b2b; padding:0 16px; font:700 12px var(--pixel); }
+  .round:disabled { opacity:.4; cursor:not-allowed; } .round.scan { background:var(--teal-deep); } .round.auto.on { background:var(--orange); }
+  .round.stop { background:#4a1d1d; padding:0; width:44px; } .round.stop::after { content:""; width:14px; height:14px; background:#ff453a; border-radius:3px; }
+  .check { display:flex; gap:var(--s2); align-items:center; margin-top:var(--s3); font-size:13px; } .check input { accent-color:var(--teal-deep); width:16px; height:16px; }
+
+  /* ---------- forms ---------- */
+  label { display:block; font-size:13px; margin-bottom:var(--s1); }
+  input[type=text], input[type=date] { width:100%; padding:9px 11px; font:inherit; color:var(--ink); background:var(--paper); border:3px solid var(--ink); border-radius:8px; }
+  input::placeholder { color:#b7a090; }
+  .two { display:grid; grid-template-columns:1fr 2fr; gap:var(--s2); }
+  .slots { display:grid; grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); gap:var(--s2); }
+  .slot { position:relative; aspect-ratio:4/3; border:3px dashed #c9a98a; border-radius:8px; background:var(--paper); display:grid; place-items:center; color:#c9a98a; font-size:12px; }
+  .slot.full { border:3px solid var(--ink); } .slot img { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); border-radius:5px; display:block; }
+  .slot button { position:absolute; right:-7px; top:-7px; width:22px; height:22px; border-radius:50%; border:2px solid var(--ink); background:var(--deny); color:#fff; font:700 12px/1 var(--mono); cursor:pointer; }
+  .meter { height:14px; border:3px solid var(--ink); border-radius:8px; background:var(--paper); overflow:hidden; }
+  .meter > span { display:block; height:100%; width:0; background:repeating-linear-gradient(135deg,var(--teal) 0 8px,var(--teal-deep) 8px 16px); transition:width .25s; }
+  .msg { white-space:pre-wrap; font-size:13px; } .msg.err { color:var(--deny); font-weight:500; }
+
+  /* ---------- result ---------- */
+  .verdict { display:flex; gap:var(--s3); align-items:center; }
+  .stamp { flex:none; min-width:104px; text-align:center; font:700 20px/1 var(--pixel); padding:16px 10px; border:3px solid var(--ink); border-radius:10px; background:var(--paper); color:var(--mute); }
+  .stamp[data-o=PASS] { background:var(--pass); color:#fff; } .stamp[data-o=REVIEW] { background:var(--review); color:var(--ink); } .stamp[data-o=DENY] { background:var(--deny); color:#fff; }
+  .stamp.pop { animation:pop .25s ease-out; } @keyframes pop { from { transform:scale(.85); } }
+  .verdict h3 { font:700 17px/1.2 var(--pixel); } .verdict p { margin-top:var(--s1); }
+  .loading { height:16px; border:3px solid var(--ink); border-radius:4px; background:var(--paper); overflow:hidden; display:none; } .loading.on { display:block; }
+  .loading span { display:block; height:100%; width:40%; background:repeating-linear-gradient(90deg,var(--orange) 0 10px,#f5ae73 10px 20px); animation:load 1s linear infinite; }
+  @keyframes load { from { margin-left:-40%; } to { margin-left:100%; } }
+  .facts { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--s2); }
+  .fact { background:var(--paper); border:2px solid var(--ink); border-radius:8px; padding:6px 9px; } .fact b { display:block; font-size:16px; font-variant-numeric:tabular-nums; } .fact span { color:var(--mute); font-size:12px; }
+  .list { margin:0; padding:0; list-style:none; display:grid; gap:var(--s2); }
+  .list li { display:grid; grid-template-columns:minmax(0,1fr) 56px; gap:4px 10px; align-items:center; } .list .s { text-align:right; font-variant-numeric:tabular-nums; }
+  .list .b2 { grid-column:1/-1; height:8px; border:2px solid var(--ink); border-radius:5px; background:var(--paper); overflow:hidden; } .list .b2 i { display:block; height:100%; background:var(--teal-deep); }
+  .pills { display:flex; gap:6px; flex-wrap:wrap; }
+  .pill { font-size:12px; border:2px solid var(--ink); border-radius:999px; padding:0 9px; background:var(--paper); white-space:nowrap; }
+  .pill[data-o=PASS] { background:#c5ebd0; } .pill[data-o=REVIEW] { background:#f8e3a8; } .pill[data-o=DENY] { background:#f2c3bf; }
+
+  /* ---------- tables ---------- */
+  .tablewrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; font-weight:500; color:var(--mute); padding:6px 8px; border-bottom:3px solid var(--ink); white-space:nowrap; }
+  td { padding:8px; border-bottom:2px dashed var(--line); vertical-align:middle; } tr:last-child td { border-bottom:0; }
+  .empty { color:var(--mute); padding:var(--s3) 0; } .warn { color:#a4531a; font-weight:500; }
+  .snap { width:56px; height:42px; object-fit:cover; border:2px solid var(--ink); border-radius:6px; background:var(--paper); display:block; }
+
+  /* ---------- plates ---------- */
+  nav .grp { font:700 11px/1 var(--pixel); color:#1d4b47; padding:var(--s2) var(--s3) 0; }
+  nav .grp:not(:first-child) { margin-top:var(--s2); }
+  .stamp[data-o=APPROVED] { background:var(--pass); color:#fff; } .stamp[data-o=NOT_APPROVED] { background:var(--deny); color:#fff; }
+  .stamp[data-o=UNREADABLE], .stamp[data-o=NO_PLATE] { background:#cdbfae; color:var(--ink); }
+  .pill[data-o=APPROVED] { background:#c5ebd0; } .pill[data-o=NOT_APPROVED] { background:#f2c3bf; } .pill[data-o=UNREADABLE], .pill[data-o=NO_PLATE] { background:#e4d8c8; }
+  .drop { display:grid; place-items:center; gap:var(--s2); text-align:center; min-height:220px; border:3px dashed #c9a98a; border-radius:10px; background:var(--paper); padding:var(--s3); cursor:pointer; }
+  .drop.over { border-color:var(--orange); background:#fff1de; } .drop input { display:none; }
+  .preview { width:100%; max-height:340px; object-fit:contain; border:3px solid var(--ink); border-radius:8px; background:#10201f; display:block; }
+  .plate { font:700 26px/1 var(--pixel); letter-spacing:2px; text-align:center; background:#fff; border:4px solid var(--ink); border-radius:8px; padding:12px 10px; min-height:56px; overflow-wrap:anywhere; }
+  .plate.empty-plate { color:#c9a98a; }
+  textarea { width:100%; min-height:120px; padding:9px 11px; font:inherit; color:var(--ink); background:var(--paper); border:3px solid var(--ink); border-radius:8px; resize:vertical; }
+  .crop { max-width:220px; max-height:90px; border:2px solid var(--ink); border-radius:6px; display:block; background:var(--paper); }
+  .inline { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--s2); align-items:end; }
+  @media (prefers-reduced-motion:reduce){ *,*::before,*::after { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div class="brand"><b>Gate terminal</b><span>face-1 · entrance</span></div>
+    <nav aria-label="Sections">
+      <span class="grp">Faces</span>
+      <a href="#scan" data-v="scan">Scan</a>
+      <a href="#enroll" data-v="enroll">Enroll</a>
+      <a href="#review" data-v="review">Review <span class="count" id="nReview">0</span></a>
+      <a href="#attendance" data-v="attendance">Attendance <span class="count" id="nAtt">0</span></a>
+      <a href="#workers" data-v="workers">Workers <span class="count" id="nWork">0</span></a>
+      <a href="#events" data-v="events">Events</a>
+      <span class="grp">Plates</span>
+      <a href="#pscan" data-v="pscan">Plate scan</a>
+      <a href="#plist" data-v="plist">Approved plates <span class="count" id="nPList">0</span></a>
+      <a href="#pevents" data-v="pevents">Plate events <span class="count" id="nPEv">0</span></a>
+    </nav>
+    <div class="grow"></div>
+    <div class="status" aria-live="polite">
+      <span><i class="dot" id="healthDot"></i><span id="healthText">checking</span></span>
+      <span id="models" class="note"></span>
+      <span id="clock" class="note"></span>
+    </div>
+  </aside>
+
+  <main class="work">
+    <!-- SCAN -->
+    <section class="view" id="v-scan">
+      <div class="head"><div><h1>Scan</h1><p>Look at the camera. The result shows who it is, how sure the system is, and what happens next.</p></div></div>
+      <div class="split">
+        <div class="win">
+          <div class="bar"><h2>Camera</h2><span class="tag" data-cam-tag>off</span></div>
+          <div class="body">
+            <div class="stage" id="stage-scan">
+              <video autoplay playsinline muted data-cam></video>
+              <div class="hud" id="hud" data-state="idle" hidden><span class="k k1"></span><span class="k k2"></span><span class="k k3"></span><span class="k k4"></span><span class="ring"></span><span class="line"></span><div class="who" id="who">looking for a face</div></div>
+              <div class="rec" data-rec><span class="r"></span><span data-rec-text>camera off</span></div>
+              <div class="off" data-off><p>Allow the camera to scan. Nothing leaves this PC.</p><button class="btn primary" data-start>Start camera</button><p class="err" data-camhelp></p></div>
+            </div>
+            <div class="deck">
+              <span class="time"><span class="r"></span><span data-timer>00:00:00</span></span>
+              <span class="mid" id="deckmid">camera is off</span>
+              <button class="round scan" id="scan" disabled>Scan</button>
+              <button class="round auto" id="auto" disabled title="Scan every 2.5 seconds">Auto</button>
+              <button class="round stop" data-stop disabled aria-label="Stop camera"></button>
+            </div>
+            <label class="check"><input type="checkbox" id="dry"> Test only: do not log or mark attendance</label>
+          </div>
+        </div>
+        <div>
+          <div class="win">
+            <div class="bar"><h2>Result</h2><span class="tag" id="resulttag">waiting</span></div>
+            <div class="body stack">
+              <div class="verdict"><div class="stamp" id="stamp" data-o="">-</div><div><h3 id="vtitle">No scan yet</h3><p id="vdetail" class="note">Start the camera and press Scan.</p></div></div>
+              <div class="loading" id="loading"><span></span></div>
+              <div class="facts" id="facts" hidden>
+                <div class="fact"><b id="fScore">-</b><span>match score</span></div><div class="fact"><b id="fSecond">-</b><span>runner-up</span></div><div class="fact"><b id="fMargin">-</b><span>gap between them</span></div>
+              </div>
+              <ul class="list" id="cands"></ul>
+            </div>
+          </div>
+          <div class="win"><div class="bar"><h2>This session</h2></div><div class="body"><div class="pills" id="recent"><span class="note">No scans yet.</span></div></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ENROLL -->
+    <section class="view" id="v-enroll">
+      <div class="head"><div><h1>Enroll</h1><p>Add a worker with at least 5 photos: different angles, light, and with or without glasses or a cap.</p></div></div>
+      <div class="split">
+        <div class="win">
+          <div class="bar"><h2>Camera</h2><span class="tag" data-cam-tag>off</span></div>
+          <div class="body">
+            <div class="stage">
+              <video autoplay playsinline muted data-cam></video>
+              <div class="rec" data-rec><span class="r"></span><span data-rec-text>camera off</span></div>
+              <div class="off" data-off><p>Allow the camera to take enrollment photos. Nothing leaves this PC.</p><button class="btn primary" data-start>Start camera</button><p class="err" data-camhelp></p></div>
+            </div>
+            <div class="deck">
+              <span class="time"><span class="r"></span><span data-timer>00:00:00</span></span><span class="mid" id="coach">start the camera</span>
+              <button class="round scan" id="capture" disabled>Capture</button>
+              <button class="round stop" data-stop disabled aria-label="Stop camera"></button>
+            </div>
+          </div>
+        </div>
+        <div class="win">
+          <div class="bar"><h2>Worker details</h2><span class="tag" id="shotcount">0 of 5</span></div>
+          <div class="body stack">
+            <div class="two"><div><label for="code">Employee code</label><input type="text" id="code" placeholder="E001" autocomplete="off"></div>
+              <div><label for="name">Full name</label><input type="text" id="name" placeholder="Tendai Moyo" autocomplete="off"></div></div>
+            <div class="slots" id="slots"></div>
+            <div class="meter" aria-hidden="true"><span id="meterfill"></span></div>
+            <div class="row"><button class="btn" id="clearShots">Clear photos</button><button class="btn primary" id="save" disabled>Save worker</button></div>
+            <div class="msg" id="enrollmsg" role="status"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REVIEW -->
+    <section class="view" id="v-review">
+      <div class="head"><div><h1>Review</h1><p>Scans the system was not sure about. Confirm if it is the right worker, reject if not. Confirming marks attendance.</p></div></div>
+      <div class="win"><div class="bar"><h2>Waiting for a person</h2><span class="tag" id="tReview">0</span></div><div class="body tablewrap"><table id="queue"></table></div></div>
+    </section>
+
+    <!-- ATTENDANCE -->
+    <section class="view" id="v-attendance">
+      <div class="head"><div><h1>Attendance</h1><p>Workers marked present. First in is the first PASS or confirmed review of the day.</p></div>
+        <div><label for="day">Day</label><input type="date" id="day"></div></div>
+      <div class="win"><div class="bar"><h2>Present</h2><span class="tag" id="tAtt">0</span></div><div class="body tablewrap"><table id="attendance"></table></div></div>
+    </section>
+
+    <!-- WORKERS -->
+    <section class="view" id="v-workers">
+      <div class="head"><div><h1>Workers</h1><p>Everyone enrolled. Workers with fewer than 5 photos are marked, because they are matched less reliably.</p></div>
+        <button class="btn primary" onclick="location.hash='#enroll'">Enroll a worker</button></div>
+      <div class="win"><div class="bar"><h2>Enrolled</h2><span class="tag" id="tWork">0</span></div><div class="body tablewrap"><table id="workers"></table></div></div>
+    </section>
+
+    <!-- EVENTS -->
+    <section class="view" id="v-events">
+      <div class="head"><div><h1>Events</h1><p>Every scan the system has logged, newest first. Test-only scans are not logged.</p></div></div>
+      <div class="win"><div class="bar"><h2>Recent scans</h2><span class="tag" id="tEv">0</span></div><div class="body tablewrap"><table id="events"></table></div></div>
+    </section>
+    <!-- PLATE SCAN -->
+    <section class="view" id="v-pscan">
+      <div class="head"><div><h1>Plate scan</h1><p>Give the system a vehicle photo. It finds the number plate, reads it, works out the country, and checks the approved plates.</p></div></div>
+      <div class="split">
+        <div class="win">
+          <div class="bar"><h2>Vehicle photo</h2><span class="tag" id="ptag">no photo</span></div>
+          <div class="body stack">
+            <label class="drop" id="drop" for="pfile"><b>Choose a photo</b><span class="note">or drop one here (jpg or png)</span><input type="file" id="pfile" accept="image/*"></label>
+            <img class="preview" id="ppreview" alt="vehicle photo" hidden>
+            <label class="check" style="margin:0"><input type="checkbox" id="pdry"> Test only: do not log this scan</label>
+            <div class="loading" id="ploading"><span></span></div>
+            <div class="msg err" id="pmsg" role="status"></div>
+          </div>
+        </div>
+        <div>
+          <div class="win">
+            <div class="bar"><h2>Result</h2><span class="tag" id="presulttag">waiting</span></div>
+            <div class="body stack">
+              <div class="verdict"><div class="stamp" id="pstamp" data-o="">-</div><div><h3 id="pvtitle">No photo yet</h3><p id="pvdetail" class="note">Choose a vehicle photo to scan.</p></div></div>
+              <div class="plate empty-plate" id="pplate">- - -</div>
+              <div class="facts" id="pfacts" hidden>
+                <div class="fact"><b id="pfCountry">-</b><span>country</span></div><div class="fact"><b id="pfConf">-</b><span>read confidence</span></div><div class="fact"><b id="pfFix">-</b><span>fixes made</span></div>
+              </div>
+              <div id="pmatch" class="note"></div>
+              <ul class="list" id="pcands"></ul>
+              <div id="pothers" class="note"></div>
+              <img class="crop" id="pcrop" alt="plate crop" hidden>
+            </div>
+          </div>
+          <div class="win"><div class="bar"><h2>This session</h2></div><div class="body"><div class="pills" id="precent"><span class="note">No scans yet.</span></div></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- APPROVED PLATES -->
+    <section class="view" id="v-plist">
+      <div class="head"><div><h1>Approved plates</h1><p>Vehicles allowed through. A plate stays approved until you remove it, unless you give it dates.</p></div></div>
+      <div class="split">
+        <div class="win">
+          <div class="bar"><h2>Add plates</h2></div>
+          <div class="body stack">
+            <div><label for="padd">One plate per line. Add the owner or vehicle after a comma if you like.</label>
+              <textarea id="padd" placeholder="ABC 1234, Truck 7&#10;MH 12 AB 1234, Supplier van"></textarea></div>
+            <div class="row"><button class="btn primary" id="paddbtn">Add to list</button></div>
+            <div class="msg" id="paddmsg" role="status"></div>
+          </div>
+        </div>
+        <div class="win">
+          <div class="bar"><h2>Try a plate</h2></div>
+          <div class="body stack">
+            <p class="note">Type what the camera might read, and see what the system would decide. Nothing is logged.</p>
+            <div class="inline"><div><label for="pcheck">Plate text</label><input type="text" id="pcheck" placeholder="ABC 1234" autocomplete="off"></div><button class="btn" id="pcheckbtn">Check</button></div>
+            <div class="verdict"><div class="stamp" id="ckstamp" data-o="">-</div><div><h3 id="cktitle">-</h3><p id="ckdetail" class="note"></p></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="win"><div class="bar"><h2>On the list</h2><span class="tag" id="tPList">0</span></div>
+        <div class="body stack"><div style="max-width:320px"><label for="psearch">Search</label><input type="text" id="psearch" placeholder="part of a plate or owner" autocomplete="off"></div>
+        <div class="tablewrap"><table id="plist"></table></div></div></div>
+    </section>
+
+    <!-- PLATE EVENTS -->
+    <section class="view" id="v-pevents">
+      <div class="head"><div><h1>Plate events</h1><p>Every plate scan that was logged, newest first. Uncertain ones wait for a person at the top.</p></div></div>
+      <div class="win"><div class="bar"><h2>Waiting for a person</h2><span class="tag" id="tPRev">0</span></div><div class="body tablewrap"><table id="pqueue"></table></div></div>
+      <div class="win"><div class="bar"><h2>All plate scans</h2><span class="tag" id="tPEv">0</span></div><div class="body tablewrap"><table id="pevents"></table></div></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id), $$ = s => [...document.querySelectorAll(s)];
+const api = p => '/api/v1' + p, NEED = 5;
+const COACH = ['Look straight at the camera.', 'Turn your head slightly left.', 'Turn your head slightly right.', 'Lift your chin a little.', 'Change expression, or add glasses or a cap.', 'One more in different light, if you can.'];
+let stream = null, shots = [], autoTimer = null, busy = false, camStart = 0, tick = null, recent = [];
+const jget = async p => (await fetch(api(p))).json();
+const errText = j => (j && j.error && j.error.message) ? j.error.message : JSON.stringify(j);
+const clear = e => { while (e.firstChild) e.removeChild(e.firstChild); };
+const el = (t, text, cls) => { const e = document.createElement(t); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const f2 = v => (v === null || v === undefined) ? '-' : Number(v).toFixed(2);
+const pad = n => String(n).padStart(2, '0');
+const hm = s => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const hms = s => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+
+/* ---------- navigation ---------- */
+const VIEWS = ['scan', 'enroll', 'review', 'attendance', 'workers', 'events', 'pscan', 'plist', 'pevents'];
+function route() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'scan';
+  VIEWS.forEach(n => $('v-' + n).classList.toggle('on', n === v));
+  $$('nav a').forEach(a => { if (a.dataset.v === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  if (v !== 'scan') stopAuto();
+  ({ review: refreshQueue, attendance: refreshAttendance, workers: refreshWorkers, events: refreshEvents, plist: refreshPList, pevents: refreshPEvents })[v]?.();
+  refreshCounts();
+}
+window.addEventListener('hashchange', route);
+
+/* ---------- status ---------- */
+const tickClock = () => { $('clock').textContent = new Date().toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+tickClock(); setInterval(tickClock, 15000);
+fetch('/health').then(r => r.json()).then(h => {
+  const ok = h.status === 'ok'; $('healthDot').className = 'dot ' + (ok ? 'ok' : 'bad'); $('healthText').textContent = ok ? 'system ready' : 'server problem';
+  $('models').textContent = 'primary ' + h.models[0] + (h.models[1] ? ', fallback ' + h.models[1] : '');
+}).catch(() => { $('healthDot').className = 'dot bad'; $('healthText').textContent = 'server not reachable'; });
+
+/* ---------- camera (one stream, shared by Scan and Enroll) ---------- */
+function setCam(on) {
+  $$('video[data-cam]').forEach(v => { v.srcObject = on ? stream : null; });
+  $$('[data-off]').forEach(e => e.hidden = on); $('hud').hidden = !on;
+  $$('[data-rec]').forEach(e => e.classList.toggle('on', on)); $$('[data-rec-text]').forEach(e => e.textContent = on ? 'LIVE' : 'camera off');
+  $$('[data-cam-tag]').forEach(e => e.textContent = on ? 'live' : 'off');
+  ['scan', 'auto', 'capture'].forEach(i => $(i).disabled = !on); $$('[data-stop]').forEach(b => b.disabled = !on);
+  $('deckmid').textContent = on ? 'ready to scan' : 'camera is off';
+  if (!on) { stopAuto(); clearInterval(tick); $$('[data-timer]').forEach(e => e.textContent = '00:00:00'); }
+  refreshCoach();
+}
+$$('[data-start]').forEach(b => b.onclick = async () => {
+  $$('[data-camhelp]').forEach(e => e.textContent = '');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    camStart = Date.now(); setCam(true);
+    tick = setInterval(() => { const s = Math.floor((Date.now() - camStart) / 1000); const t = pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60); $$('[data-timer]').forEach(e => e.textContent = t); }, 500);
+  } catch (e) { $$('[data-camhelp]').forEach(h => h.textContent = 'Could not open the camera: ' + e.message + '. Check the browser permission and that no other app is using it.'); }
+});
+$$('[data-stop]').forEach(b => b.onclick = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; setCam(false); });
+/* read from the video that is currently on screen (the other view is hidden) */
+function visibleVideo() { return $$('video[data-cam]').find(v => v.offsetParent !== null) || document.querySelector('video[data-cam]'); }
+function frameBlob() {
+  const v = visibleVideo(); if (!stream || !v || !v.videoWidth) return Promise.resolve(null);
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.92));
+}
+
+/* ---------- enroll ---------- */
+function renderSlots() {
+  const box = $('slots'); clear(box); const n = Math.max(NEED, shots.length);
+  for (let i = 0; i < n; i++) {
+    const s = el('div', shots[i] ? undefined : String(i + 1), 'slot' + (shots[i] ? ' full' : ''));
+    if (shots[i]) { const img = el('img'); img.src = shots[i].url; img.alt = 'photo ' + (i + 1); s.appendChild(img);
+      const x = el('button', '×'); x.setAttribute('aria-label', 'Remove photo ' + (i + 1)); x.onclick = () => { URL.revokeObjectURL(shots[i].url); shots.splice(i, 1); renderSlots(); }; s.appendChild(x); }
+    box.appendChild(s);
+  }
+  $('shotcount').textContent = shots.length + ' of ' + NEED; $('meterfill').style.width = Math.min(100, shots.length / NEED * 100) + '%'; $('save').disabled = shots.length === 0; refreshCoach();
+}
+function refreshCoach() {
+  $('coach').textContent = !stream ? 'start the camera' : shots.length >= NEED ? 'enough photos, add more or save'
+    : COACH[Math.min(shots.length, COACH.length - 1)];
+}
+$('capture').onclick = async () => { const blob = await frameBlob(); if (!blob) return; shots.push({ blob, url: URL.createObjectURL(blob) }); renderSlots(); };
+$('clearShots').onclick = () => { shots.forEach(s => URL.revokeObjectURL(s.url)); shots = []; renderSlots(); $('enrollmsg').textContent = ''; };
+const REJECT = { no_face_found: 'no face found', face_too_small: 'face too small, move closer', not_an_image: 'not an image', duplicate_photo: 'same as a photo already saved', file_too_large: 'file too large', low_quality: 'not clear enough' };
+$('save').onclick = async () => {
+  const code = $('code').value.trim(), name = $('name').value.trim(), msg = $('enrollmsg'); msg.className = 'msg';
+  if (!code || !name) { msg.className = 'msg err'; msg.textContent = 'Enter an employee code and a full name first.'; return; }
+  $('save').disabled = true;
+  try {
+    let r = await fetch(api('/workers'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ employee_code: code, full_name: name }) });
+    let w = await r.json(), note = '';
+    if (r.status === 409) { const l = await jget('/workers?query=' + encodeURIComponent(code)); w = l.items.find(x => x.employee_code === code); note = code + ' already exists, adding photos to them.\n'; }
+    else if (!r.ok) throw new Error(errText(w));
+    const fd = new FormData(); shots.forEach((s, i) => fd.append('files', s.blob, 'shot' + (i + 1) + '.jpg'));
+    r = await fetch(api('/workers/' + w.id + '/photos'), { method: 'POST', body: fd }); const out = await r.json(); if (!r.ok) throw new Error(errText(out));
+    const good = out.results.filter(x => x.status === 'accepted').length;
+    const bad = out.results.filter(x => x.status !== 'accepted').map(x => x.filename + ': ' + (REJECT[x.reject_reason] || x.reject_reason || x.status));
+    msg.textContent = note + 'Saved ' + good + ' of ' + out.results.length + ' photos for ' + name + '.' + (bad.length ? '\nNot used:\n' + bad.join('\n') : '') + (out.warnings.length ? '\nHeads up:\n' + out.warnings.join('\n') : '');
+    shots.forEach(s => URL.revokeObjectURL(s.url)); shots = []; renderSlots(); refreshCounts();
+  } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; $('save').disabled = false; }
+};
+
+/* ---------- scan ---------- */
+const WHY = { MATCH: 'Clear match with an enrolled worker.', AMBIGUOUS: 'Two workers look alike. A person must decide.', LOW_CONFIDENCE: 'Looks like this worker, but not sure enough.',
+  NO_MATCH: 'Nobody enrolled looks like this person.', NO_FACE: 'No face in view. Step in front of the camera.', LOW_QUALITY: 'The photo was not clear enough to decide.', NO_ENROLLED_WORKERS: 'No workers are enrolled yet. Enroll someone first.' };
+const QWHY = { low_detection_score: 'face not clear', face_too_small: 'move closer', too_blurry: 'hold still', bad_lighting: 'fix the lighting', face_turned_away: 'face the camera' };
+const setHud = (s, t) => { $('hud').dataset.state = s; $('who').textContent = t; };
+async function scanOnce() {
+  if (busy || !stream) return; busy = true; $('stage-scan').classList.add('scanning'); $('loading').classList.add('on'); setHud('idle', 'scanning...');
+  try {
+    const blob = await frameBlob(); if (!blob) return;
+    const fd = new FormData(); fd.append('image', blob, 'scan.jpg'); fd.append('gate_code', 'face-1'); fd.append('dry_run', $('dry').checked ? 'true' : 'false');
+    const r = await fetch(api('/face/scan'), { method: 'POST', body: fd }); const j = await r.json();
+    if (!r.ok) { $('vtitle').textContent = 'Scan failed'; $('vdetail').textContent = errText(j); setHud('DENY', 'scan failed'); return; }
+    showResult(j); refreshCounts();
+  } catch (e) { $('vtitle').textContent = 'Scan failed'; $('vdetail').textContent = e.message; setHud('DENY', 'scan failed'); }
+  finally { busy = false; $('stage-scan').classList.remove('scanning'); $('loading').classList.remove('on'); }
+}
+function showResult(j) {
+  const st = $('stamp'); st.dataset.o = j.outcome; st.textContent = j.outcome; st.classList.remove('pop'); void st.offsetWidth; st.classList.add('pop');
+  $('resulttag').textContent = j.dry_run ? 'test only' : 'logged'; const nm = j.worker ? j.worker.name : null;
+  $('vtitle').textContent = nm ? nm + (j.worker.unconfirmed ? ' (to confirm)' : '') : (j.outcome === 'DENY' ? 'Not recognised' : 'No worker');
+  let d = WHY[j.reason_code] || j.reason_code; const q = (j.quality && j.quality.reasons || []).map(x => QWHY[x] || x);
+  if (q.length) d += ' Try: ' + q.join(', ') + '.'; if (j.quality && j.quality.n_faces > 1) d += ' ' + j.quality.n_faces + ' faces seen; the largest was used.';
+  $('vdetail').textContent = d; $('facts').hidden = j.score === null || j.score === undefined;
+  $('fScore').textContent = f2(j.score); $('fSecond').textContent = f2(j.second_score); $('fMargin').textContent = f2(j.margin);
+  const ul = $('cands'); clear(ul);
+  (j.candidates || []).forEach(c => { const li = el('li'); li.appendChild(el('span', c.name + '  ' + c.employee_code)); li.appendChild(el('span', f2(c.score), 's'));
+    const b = el('div', undefined, 'b2'), i = el('i'); i.style.width = Math.max(0, Math.min(100, c.score * 100)) + '%'; b.appendChild(i); li.appendChild(b); ul.appendChild(li); });
+  setHud(j.outcome, nm ? nm : (j.outcome === 'DENY' ? 'not recognised' : j.reason_code.toLowerCase().replace(/_/g, ' ')));
+  recent.unshift({ o: j.outcome, t: new Date(), n: nm }); recent = recent.slice(0, 8);
+  const rc = $('recent'); clear(rc); recent.forEach(x => { const p = el('span', hms(x.t) + ' ' + x.o + (x.n ? ' ' + x.n.split(' ')[0] : ''), 'pill'); p.dataset.o = x.o; rc.appendChild(p); });
+}
+$('scan').onclick = scanOnce;
+function stopAuto() { if (autoTimer) { clearInterval(autoTimer); autoTimer = null; } $('auto').classList.remove('on'); if (stream) $('deckmid').textContent = 'ready to scan'; }
+$('auto').onclick = () => { if (autoTimer) return stopAuto(); autoTimer = setInterval(scanOnce, 2500); $('auto').classList.add('on'); $('deckmid').textContent = 'auto scan every 2.5 s'; scanOnce(); };
+
+/* ---------- lists ---------- */
+function head(t, cols) { clear(t); const tr = el('tr'); cols.forEach(c => tr.appendChild(el('th', c))); const th = el('thead'); th.appendChild(tr); t.appendChild(th); return t.appendChild(el('tbody')); }
+function empty(t, cols, text) { const b = head(t, cols); const tr = el('tr'), td = el('td', text, 'empty'); td.colSpan = cols.length; tr.appendChild(td); b.appendChild(tr); }
+const pill = o => { const p = el('span', o, 'pill'); p.dataset.o = o; return p; };
+function snapCell(url) { const td = el('td'); if (url) { const i = el('img', undefined, 'snap'); i.src = url; i.alt = 'scan snapshot'; i.loading = 'lazy'; td.appendChild(i); } return td; }
+
+async function refreshCounts() {
+  try {
+    const [q, a, w] = await Promise.all([jget('/face/events?review_status=pending&size=1'), jget('/attendance?date=' + today()), jget('/workers?size=1')]);
+    $('nReview').textContent = q.total; $('nReview').classList.toggle('alert', q.total > 0); $('nAtt').textContent = a.total; $('nWork').textContent = w.total;
+    const [pe, pl] = await Promise.all([jget('/plates/events?review_status=pending&size=1'), jget('/plates/approved?size=1')]);
+    $('nPEv').textContent = pe.total; $('nPEv').classList.toggle('alert', pe.total > 0); $('nPList').textContent = pl.total;
+  } catch (e) { /* counts are cosmetic */ }
+}
+async function refreshQueue() {
+  const j = await jget('/face/events?review_status=pending&size=50'), t = $('queue'); $('tReview').textContent = j.total; const cols = ['Scan', 'Time', 'Likely worker', 'Score', 'Why', 'Decision'];
+  if (!j.items.length) return empty(t, cols, 'Nothing waiting. New uncertain scans will appear here.');
+  const b = head(t, cols);
+  j.items.forEach(ev => { const tr = el('tr'); tr.appendChild(snapCell(ev.snapshot_url)); tr.appendChild(el('td', hms(ev.occurred_at))); tr.appendChild(el('td', ev.worker_name || 'Unknown'));
+    tr.appendChild(el('td', f2(ev.score))); tr.appendChild(el('td', WHY[ev.reason_code] || ev.reason_code || ''));
+    const td = el('td', undefined, 'row'); [['confirm', 'Confirm', 'primary'], ['reject', 'Reject', '']].forEach(([action, label, cls]) => { const bt = el('button', label, 'btn sm ' + cls);
+      bt.onclick = async () => { bt.disabled = true; await fetch(api('/face/events/' + ev.id + '/review'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, worker_id: ev.worker_id, reviewer: 'camera-page' }) }); refreshQueue(); refreshCounts(); }; td.appendChild(bt); });
+    tr.appendChild(td); b.appendChild(tr); });
+}
+async function refreshAttendance() {
+  const day = $('day').value || today(), j = await jget('/attendance?date=' + day), t = $('attendance'); $('tAtt').textContent = j.total; const cols = ['Worker', 'Code', 'First in', 'Last seen'];
+  if (!j.items.length) return empty(t, cols, 'Nobody is marked present for this day yet.');
+  const b = head(t, cols); j.items.forEach(a => { const tr = el('tr'); [a.full_name, a.employee_code, hm(a.first_in), hm(a.last_seen)].forEach(x => tr.appendChild(el('td', x))); b.appendChild(tr); });
+}
+async function refreshWorkers() {
+  const j = await jget('/workers?size=200'), t = $('workers'); $('tWork').textContent = j.total; const cols = ['Worker', 'Code', 'Photos', 'Status'];
+  if (!j.items.length) return empty(t, cols, 'No workers yet. Use Enroll to add the first one.');
+  const b = head(t, cols); j.items.forEach(w => { const tr = el('tr'); tr.appendChild(el('td', w.full_name)); tr.appendChild(el('td', w.employee_code));
+    tr.appendChild(el('td', w.accepted_count + (w.accepted_count < NEED ? ' (add more)' : ''), w.accepted_count < NEED ? 'warn' : '')); tr.appendChild(el('td', w.status)); b.appendChild(tr); });
+}
+async function refreshEvents() {
+  const j = await jget('/face/events?size=50'), t = $('events'); $('tEv').textContent = j.total; const cols = ['Scan', 'Time', 'Result', 'Worker', 'Score', 'Reason'];
+  if (!j.items.length) return empty(t, cols, 'No scans logged yet.');
+  const b = head(t, cols); j.items.forEach(ev => { const tr = el('tr'); tr.appendChild(snapCell(ev.snapshot_url)); tr.appendChild(el('td', hms(ev.occurred_at)));
+    const r = el('td'); r.appendChild(pill(ev.outcome)); tr.appendChild(r); tr.appendChild(el('td', ev.worker_name || '-')); tr.appendChild(el('td', f2(ev.score))); tr.appendChild(el('td', WHY[ev.reason_code] || ev.reason_code || '')); b.appendChild(tr); });
+}
+
+/* ---------- plates ---------- */
+const PWHY = { EXACT_MATCH: 'On the approved list.', LOW_CONFIDENCE: 'Matches a listed plate, but the reading was not sure enough.',
+  MATCH_AFTER_CORRECTION: 'Matches only after fixing look-alike characters (such as O and 0). A person must confirm.', NEAR_MATCH: 'One character away from an approved plate.',
+  NOT_IN_LIST: 'Not on the approved list.', OTHER_COUNTRY_NOT_IN_LIST: 'Not a known format, and not on the list.', UNKNOWN_FORMAT_NOT_IN_LIST: 'Format not recognised, and not on the list.',
+  READ_TOO_UNSURE: 'The plate could not be read clearly.', NO_PLATE_FOUND: 'No number plate found in the photo.' };
+const COUNTRY = { ZW: 'Zimbabwe', IN: 'India', OTHER: 'Other', UNKNOWN: 'Unknown' };
+const pct = v => (v === null || v === undefined) ? '-' : Math.round(v * 100) + '%';
+const OUTCOME_TITLE = { APPROVED: 'Approved vehicle', REVIEW: 'Needs a person to check', NOT_APPROVED: 'Not on the approved list', UNREADABLE: 'Plate could not be read', NO_PLATE: 'No plate found' };
+let pbusy = false, precent = [], previewUrl = null;
+
+function setPlate(text) { const p = $('pplate'); p.textContent = text || '- - -'; p.classList.toggle('empty-plate', !text); }
+function showPlate(j) {
+  const st = $('pstamp'); st.dataset.o = j.outcome; st.textContent = j.outcome.replace('_', ' '); st.classList.remove('pop'); void st.offsetWidth; st.classList.add('pop');
+  $('presulttag').textContent = j.dry_run ? 'test only' : (j.duplicate ? 'seen a moment ago' : 'logged');
+  $('pvtitle').textContent = OUTCOME_TITLE[j.outcome] || j.outcome;
+  $('pvdetail').textContent = PWHY[j.reason] || j.reason;
+  setPlate(j.normalised || j.plate); $('pfacts').hidden = !j.plate;
+  $('pfCountry').textContent = COUNTRY[j.country] || j.country; $('pfConf').textContent = pct(j.read_confidence); $('pfFix').textContent = (j.corrections || []).length;
+  $('pmatch').textContent = j.matched ? 'Closest approved plate: ' + j.matched.plate + (j.matched.owner_label ? ' (' + j.matched.owner_label + ')' : '') : '';
+  const ul = $('pcands'); clear(ul);
+  (j.candidates || []).forEach(c => { const li = el('li'); li.appendChild(el('span', c.plate + (c.owner_label ? '  ' + c.owner_label : ''))); li.appendChild(el('span', 'off by ' + c.cost, 's')); ul.appendChild(li); });
+  const o = (j.other_plates || []).map(x => x.text).filter(Boolean); $('pothers').textContent = o.length ? 'Other plates seen in the photo: ' + o.join(', ') + '. The biggest plate was used.' : '';
+  if (j.snapshot_url) { $('ppreview').src = j.snapshot_url + '?t=' + Date.now(); }
+  const c = $('pcrop'); c.hidden = !j.crop_url; if (j.crop_url) c.src = j.crop_url;
+  precent.unshift({ o: j.outcome, t: new Date(), p: j.normalised || j.plate }); precent = precent.slice(0, 8);
+  const rc = $('precent'); clear(rc); precent.forEach(x => { const q = el('span', hms(x.t) + ' ' + x.o.replace('_', ' ') + (x.p ? ' ' + x.p : ''), 'pill'); q.dataset.o = x.o; rc.appendChild(q); });
+}
+async function scanPlate(file) {
+  if (pbusy || !file) return; pbusy = true; $('pmsg').textContent = '';
+  if (previewUrl) URL.revokeObjectURL(previewUrl); previewUrl = URL.createObjectURL(file); const pv = $('ppreview'); pv.src = previewUrl; pv.hidden = false; $('ptag').textContent = file.name.slice(0, 24);
+  $('ploading').classList.add('on'); $('pvtitle').textContent = 'Reading...'; $('pvdetail').textContent = 'Finding the plate and reading it. This takes a few seconds.';
+  try {
+    const fd = new FormData(); fd.append('image', file, file.name); fd.append('gate_code', 'plate-1'); fd.append('dry_run', $('pdry').checked ? 'true' : 'false');
+    const r = await fetch(api('/plates/scan'), { method: 'POST', body: fd }); const j = await r.json();
+    if (!r.ok) { $('pmsg').textContent = errText(j); $('pvtitle').textContent = 'Scan failed'; $('pvdetail').textContent = ''; return; }
+    showPlate(j); refreshCounts();
+  } catch (e) { $('pmsg').textContent = e.message; $('pvtitle').textContent = 'Scan failed'; }
+  finally { pbusy = false; $('ploading').classList.remove('on'); }
+}
+$('pfile').onchange = e => { scanPlate(e.target.files[0]); e.target.value = ''; };
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(n => drop.addEventListener(n, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(n => drop.addEventListener(n, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => scanPlate(e.dataTransfer.files[0]));
+
+/* approved list */
+$('paddbtn').onclick = async () => {
+  const lines = $('padd').value.split('\n').map(x => x.trim()).filter(Boolean), msg = $('paddmsg'); msg.className = 'msg';
+  if (!lines.length) { msg.className = 'msg err'; msg.textContent = 'Type or paste at least one plate.'; return; }
+  const plates = lines.map(l => { const i = l.indexOf(','); return i < 0 ? { plate: l } : { plate: l.slice(0, i).trim(), owner_label: l.slice(i + 1).trim() || null }; });
+  $('paddbtn').disabled = true;
+  try {
+    const r = await fetch(api('/plates/approved'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plates }) }); const j = await r.json();
+    if (!r.ok) throw new Error(errText(j));
+    const bad = j.results.filter(x => x.status === 'invalid' || x.status === 'already_approved').map(x => x.plate + ': ' + (x.status === 'already_approved' ? 'already on the list' : (x.reason || 'not a valid plate')));
+    msg.textContent = 'Added ' + j.added + ' of ' + j.results.length + '.' + (bad.length ? '\nNot added:\n' + bad.join('\n') : '');
+    if (!bad.length) $('padd').value = ''; refreshPList(); refreshCounts();
+  } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; } finally { $('paddbtn').disabled = false; }
+};
+async function checkPlate() {
+  const t = $('pcheck').value.trim(); if (!t) return;
+  const r = await fetch(api('/plates/check'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, confidence: 0.95 }) }); const j = await r.json();
+  if (!r.ok) { $('cktitle').textContent = 'Could not check'; $('ckdetail').textContent = errText(j); return; }
+  const st = $('ckstamp'); st.dataset.o = j.outcome; st.textContent = j.outcome.replace('_', ' ');
+  $('cktitle').textContent = (j.normalised || t.toUpperCase()) + ' · ' + (COUNTRY[j.country] || j.country);
+  let d = PWHY[j.reason] || j.reason; if ((j.corrections || []).length) d += ' Fixed: ' + j.corrections.map(c => c.read + ' to ' + c.fixed_to).join(', ') + '.'; $('ckdetail').textContent = d;
+}
+$('pcheckbtn').onclick = checkPlate; $('pcheck').addEventListener('keydown', e => { if (e.key === 'Enter') checkPlate(); });
+let psearchT = null; $('psearch').oninput = () => { clearTimeout(psearchT); psearchT = setTimeout(refreshPList, 250); };
+async function refreshPList() {
+  const q = $('psearch').value.trim(), j = await jget('/plates/approved?size=200' + (q ? '&query=' + encodeURIComponent(q) : '')), t = $('plist'); $('tPList').textContent = j.total; $('nPList').textContent = j.total;
+  const cols = ['Plate', 'Country', 'Owner or vehicle', 'Valid', ''];
+  if (!j.items.length) return empty(t, cols, q ? 'No plate matches that search.' : 'No approved plates yet. Add some on the left.');
+  const b = head(t, cols);
+  j.items.forEach(p => { const tr = el('tr'); tr.appendChild(el('td', p.plate, 'plate-cell')); tr.appendChild(el('td', COUNTRY[p.country] || p.country)); tr.appendChild(el('td', p.owner_label || p.vehicle_note || '-'));
+    tr.appendChild(el('td', (p.valid_from || p.valid_to) ? (p.valid_from || '...') + ' to ' + (p.valid_to || '...') : 'always'));
+    const td = el('td'); const bt = el('button', 'Remove', 'btn sm'); bt.onclick = async () => { if (!confirm('Remove ' + p.plate + ' from the approved list?')) return; bt.disabled = true;
+      await fetch(api('/plates/approved/' + p.id), { method: 'DELETE' }); refreshPList(); refreshCounts(); }; td.appendChild(bt); tr.appendChild(td); b.appendChild(tr); });
+}
+/* plate events */
+function cropCell(url) { const td = el('td'); if (url) { const i = el('img', undefined, 'snap'); i.src = url; i.alt = 'plate'; i.loading = 'lazy'; td.appendChild(i); } return td; }
+async function refreshPEvents() {
+  const [q, all] = await Promise.all([jget('/plates/events?review_status=pending&size=50'), jget('/plates/events?size=50')]);
+  $('tPRev').textContent = q.total; $('tPEv').textContent = all.total;
+  const qc = ['Plate', 'Time', 'Read', 'Why', 'Decision'], qt = $('pqueue');
+  if (!q.items.length) empty(qt, qc, 'Nothing waiting. Uncertain plates will appear here.');
+  else { const b = head(qt, qc); q.items.forEach(ev => { const tr = el('tr'); tr.appendChild(cropCell(ev.crop_url)); tr.appendChild(el('td', hms(ev.occurred_at))); tr.appendChild(el('td', ev.normalised_text || ev.raw_text || '-'));
+    const cand = (ev.candidates && ev.candidates[0]) || null, target = ev.matched_plate_id || (cand && cand.plate_id);
+    tr.appendChild(el('td', (PWHY[ev.reason_code] || '') + (ev.matched_plate ? ' Closest: ' + ev.matched_plate + '.' : (cand ? ' Closest: ' + cand.plate + '.' : ''))));
+    const td = el('td', undefined, 'row'); [['confirm', 'Same vehicle', 'primary'], ['reject', 'Reject', '']].forEach(([action, label, cls]) => { const bt = el('button', label, 'btn sm ' + cls);
+      if (action === 'confirm' && !target) bt.disabled = true;
+      bt.onclick = async () => { bt.disabled = true; await fetch(api('/plates/events/' + ev.id + '/review'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, plate_id: target, reviewer: 'camera-page' }) }); refreshPEvents(); refreshCounts(); };
+      td.appendChild(bt); }); tr.appendChild(td); b.appendChild(tr); }); }
+  const ac = ['Plate', 'Time', 'Result', 'Read', 'Country', 'Matched'], at = $('pevents');
+  if (!all.items.length) return empty(at, ac, 'No plate scans logged yet.');
+  const b = head(at, ac); all.items.forEach(ev => { const tr = el('tr'); tr.appendChild(cropCell(ev.crop_url)); tr.appendChild(el('td', hms(ev.occurred_at))); const r = el('td'); r.appendChild(pill(ev.outcome)); tr.appendChild(r);
+    tr.appendChild(el('td', ev.normalised_text || ev.raw_text || '-')); tr.appendChild(el('td', COUNTRY[ev.country] || ev.country)); tr.appendChild(el('td', ev.matched_plate || '-')); b.appendChild(tr); });
+}
+$('day').value = today(); $('day').onchange = refreshAttendance;
+renderSlots(); route(); setInterval(refreshCounts, 20000);
+</script>
+</body>
+</html>

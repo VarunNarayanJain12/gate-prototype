@@ -1,0 +1,118 @@
+"""Enrollment: turn uploaded photos into stored face fingerprints for one worker."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import cv2
+import numpy as np
+from sqlalchemy.orm import Session
+
+from app.core.face.pipeline import FacePipeline
+from app.db.models import FaceEmbedding, FacePhoto, vector_to_blob
+from app.db.repositories import faces as faces_repo
+from app.services.storage import Storage, sha256_of
+from app.settings import FacePolicy
+
+
+@dataclass
+class PhotoOutcome:
+    filename: str
+    status: str  # "accepted" | "rejected"
+    reject_reason: str | None = None
+    photo_id: int | None = None
+    quality: dict = field(default_factory=dict)
+
+
+@dataclass
+class EnrollmentResult:
+    results: list[PhotoOutcome]
+    warnings: list[str]
+
+
+class EnrollmentService:
+    def __init__(self, pipeline: FacePipeline, storage: Storage, policy: FacePolicy):
+        self.pipeline = pipeline
+        self.storage = storage
+        self.policy = policy
+
+    def add_photos(self, s: Session, worker_id: int, files: list[tuple[str, bytes]],
+                   tags: dict | None = None) -> EnrollmentResult:
+        outcomes: list[PhotoOutcome] = []
+        warnings: list[str] = []
+        max_bytes = self.policy.enrollment.max_upload_mb * 1024 * 1024
+        primary = self.pipeline.embedders[0]
+
+        for filename, data in files:
+            digest = sha256_of(data)
+            reason, detail = self._check(s, worker_id, data, digest, max_bytes)
+            quality = detail["quality"] if detail else {}
+            if reason is not None:
+                outcomes.append(self._reject(s, worker_id, filename, data, digest, reason, quality, tags))
+                continue
+
+            result = detail["result"]
+            rel = self.storage.save_worker_photo(worker_id, data)
+            photo = FacePhoto(worker_id=worker_id, file_path=rel, sha256=digest, tags=tags,
+                              quality_json=quality, status="accepted")
+            s.add(photo)
+            s.flush()
+            for emb in result.embeddings:
+                s.add(FaceEmbedding(
+                    photo_id=photo.id, worker_id=worker_id, model_name=emb.model_name,
+                    model_version=emb.model_version, dim=int(emb.vector.shape[0]),
+                    vector=vector_to_blob(emb.vector), detector_name=self.pipeline.detector.name,
+                    detector_version=self.pipeline.detector.version,
+                ))
+            outcomes.append(PhotoOutcome(filename, "accepted", photo_id=photo.id, quality=quality))
+
+            if result.n_faces > 1:
+                warnings.append(f"{filename}: {result.n_faces} faces found; the largest was used")
+            primary_emb = next((e for e in result.embeddings if e.model_name == primary.name), None)
+            if primary_emb is not None:
+                other = faces_repo.other_workers_best_match(
+                    s, primary_emb.model_name, primary_emb.model_version, primary_emb.vector, worker_id)
+                if other and other[1] >= self.policy.enrollment.duplicate_identity_threshold:
+                    warnings.append(
+                        f"{filename}: looks like worker id {other[0]} "
+                        f"(similarity {other[1]:.2f}); possible duplicate enrollment")
+            missing = [e.name for e in self.pipeline.embedders if e.name not in
+                       [x.model_name for x in result.embeddings]]
+            if missing:
+                warnings.append(f"{filename}: no fingerprint for {missing}; fallback not available for it")
+
+        s.flush()
+        accepted = faces_repo.accepted_count(s, worker_id)
+        if accepted < self.policy.enrollment.min_photos:
+            warnings.append(
+                f"worker has {accepted} accepted photos; at least "
+                f"{self.policy.enrollment.min_photos} are recommended (angles, cap, PPE, lighting)")
+        return EnrollmentResult(outcomes, warnings)
+
+    # --- helpers -------------------------------------------------------------------------
+
+    def _check(self, s: Session, worker_id: int, data: bytes, digest: str, max_bytes: int):
+        """Returns (reject_reason | None, {"result", "quality"} | None)."""
+        if len(data) > max_bytes:
+            return "file_too_large", None
+        image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        if image is None:
+            return "not_an_image", None
+        if faces_repo.photo_exists(s, worker_id, digest):
+            return "duplicate_photo", None
+        result = self.pipeline.process(image, all_models=True)
+        quality = dict(result.quality.metrics) if result.quality else {}
+        if result.reason == "no_face":
+            return "no_face_found", {"quality": quality}
+        if result.reason == "low_quality":
+            return ",".join(result.quality.reasons), {"quality": quality}
+        if result.reason != "ok":
+            return result.reason, {"quality": quality}
+        return None, {"result": result, "quality": quality}
+
+    def _reject(self, s, worker_id, filename, data, digest, reason, quality, tags) -> PhotoOutcome:
+        # Rejected photos are not kept on disk; only the reason is recorded.
+        photo = FacePhoto(worker_id=worker_id, file_path="", sha256=digest, tags=tags,
+                          quality_json=quality, status="rejected", reject_reason=reason[:200])
+        s.add(photo)
+        s.flush()
+        return PhotoOutcome(filename, "rejected", reason, photo.id, quality)

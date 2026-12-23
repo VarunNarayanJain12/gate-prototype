@@ -1,0 +1,16 @@
+[Unit]
+Description=Gate prototype backup (database + photos) to S3
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=gate
+Group=gate
+EnvironmentFile=/opt/gate/config.env
+ExecStart=/bin/bash /opt/gate/app/deploy/backup.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/gate/data
