@@ -5,7 +5,7 @@
       "Sid": "RunCommandsOnlyOnTheGateServer",
       "Effect": "Allow",
       "Action": "ssm:SendCommand",
-      "Resource": "arn:aws:ec2:ap-southeast-1:__ACCOUNT__:instance/*",
+      "Resource": "arn:aws:ec2:ap-southeast-1:029247419179:instance/*",
       "Condition": { "StringEquals": { "aws:ResourceTag/Project": "gate" } }
     },
     {
@@ -30,8 +30,8 @@
       "Effect": "Allow",
       "Action": ["s3:PutObject", "s3:GetObject", "s3:ListBucket"],
       "Resource": [
-        "arn:aws:s3:::gate-models-__ACCOUNT__",
-        "arn:aws:s3:::gate-models-__ACCOUNT__/*"
+        "arn:aws:s3:::gate-models-029247419179",
+        "arn:aws:s3:::gate-models-029247419179/*"
       ]
     }
   ]

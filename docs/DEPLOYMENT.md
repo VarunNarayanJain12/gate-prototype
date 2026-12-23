@@ -5,7 +5,7 @@ Code comes from the private GitHub repo; face models from a private S3 bucket; t
 snapshots live on the server disk in `/opt/gate/data`; backups go nightly to a second private S3 bucket.
 
 ## One-time setup (in this order)
-1. **AWS (you, admin + MFA):** open CloudShell, upload the files of `deploy/aws/`, run `bash setup.sh`
+1. **AWS (you, admin + MFA):** CloudShell may be blocked on new accounts, so follow the console click-through given in chat (same method as GeM). `deploy/aws/setup.sh` does the same thing by script, if CloudShell works.
    (optionally `export BUDGET_EMAIL=...` first). It prints the server's public IP.
 2. **DNS:** add an A record `gatedemo` -> that IP at your domain provider.
 3. **Deployer login on this PC:** in the IAM console create an access key for user `gate-deployer`, then run
