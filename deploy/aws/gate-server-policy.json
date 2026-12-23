@@ -1,0 +1,20 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadModelFiles",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:ListBucket"],
+      "Resource": [
+        "arn:aws:s3:::gate-models-__ACCOUNT__",
+        "arn:aws:s3:::gate-models-__ACCOUNT__/*"
+      ]
+    },
+    {
+      "Sid": "AddBackupsButNeverReadOrDeleteThem",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::gate-backups-__ACCOUNT__/daily/*"
+    }
+  ]
+}

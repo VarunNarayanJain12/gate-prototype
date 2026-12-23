@@ -10,7 +10,7 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 export PYTHONIOENCODING=utf-8 PYTHONUTF8=1
 cd "$(dirname "$0")/.."
-REGION="${GATE_REGION:-ap-southeast-1}"
+REGION="${GATE_REGION:-ap-southeast-1}"   # set AWS_PROFILE=gate-deployer to use that login
 AWS="${AWS:-aws}"
 
 ID=$("$AWS" ec2 describe-instances --region "$REGION" \

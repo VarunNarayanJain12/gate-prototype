@@ -117,3 +117,11 @@ Each step must end runnable and checked.
 - plate_event.reason_code column added (migration 8d2e3f4a5b6c); 81 tests pass.
 - Test data left in the real DB: 5 approved plates (Zim/India test), 2 plate events.
 - Google Doc v3 id 1XQ-7wRwyRuts6-GvtR_pAPKxeWoBC9ZLcLj_xUjs8t8 (v2 and v1 renamed superseded).
+
+## 2026-12-23 (deploy prep) - Phase 0 + 1 done
+- Decision: deploy a POC on AWS (same account as GeM, ap-southeast-1), `t4g.small` to start (resize if the memory test says so), domain `gatedemo.varunnarayanjain.me`, SQLite on the server disk, no login for the demo, team-only test faces.
+- Code: plate models can be loaded at start (`GATE_PRELOAD_PLATE_MODELS=true`); `/health` reports DB and plate-model state (503 until ready); `rapidocr` added to pyproject; MODELS.md roles fixed (SFace primary, AuraFace fallback). 81 tests pass.
+- Check: all 52 pinned packages (deploy/requirements.server.txt) have Linux ARM wheels for Python 3.12.
+- Deploy files: `deploy/` (bootstrap, deploy, backup, systemd units, Caddyfile, models.sha256, aws/setup.sh + policies), `tools/server.sh`, `tools/push-models.sh`, `scripts/smoke_test.py` (passes on a clean local DB).
+- Git repo created and pushed (private): github.com/VarunNarayanJain12/gate-prototype. `data/` and `models/*.onnx` are not in git.
+- Next: user runs deploy/aws/setup.sh in AWS CloudShell (admin + MFA), adds DNS A record, makes a gate-deployer access key; then push models, bootstrap, add deploy key to repo, deploy, smoke test.
