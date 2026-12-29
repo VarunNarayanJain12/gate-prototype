@@ -101,7 +101,7 @@ class PalletService:
             raise PalletError(502, "count_failed", str(e)) from None
         finally:
             self._lock.release()
-        notes = [f"The main model did not answer, so the backup ({meta['model']}) was used."] if meta["backup_used"] else []
+        notes = ["The main AI model did not answer, so the backup was used."] if meta["backup_used"] else []
         record = {"video_id": vid, "analysed_at": datetime.now().isoformat(timespec="seconds"), **meta, "frames": chosen,
                   "checks": notes + checks(result), "result": result.model_dump()}
         write_json(self.root / "results" / f"{vid}.json", record)

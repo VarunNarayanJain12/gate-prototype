@@ -20,7 +20,8 @@ window.Pallets = (() => {
     const d = await call('/videos'); items = d.videos;
     const done = items.filter(v => v.done), known = done.filter(v => v.confirmed != null), right = known.filter(v => v.total === v.confirmed).length;
     $('nPallets').textContent = done.length; $('tPallets').textContent = `${done.length} of ${items.length} counted`;
-    $('plStatus').textContent = `Model: ${d.model}` + (d.backup ? `, backup: ${d.backup}` : '') + (known.length ? `. ${right} of ${known.length} match the real count` : '') + (d.key_ready ? '' : '. No API key yet');
+    $('navCompare').hidden = !d.show_models;
+    $('plStatus').textContent = [d.show_models && `Model: ${d.model}` + (d.backup ? `, backup: ${d.backup}` : ''), known.length && `${right} of ${known.length} match the real count`, !d.key_ready && 'No API key yet'].filter(Boolean).join('. ');
     $('plList').replaceChildren(...items.map(v => {
       const b = mk('button', { className: 'vitem', onclick: () => open(v.id) },
         mk('div', {}, mk('b', { textContent: v.done && v.brand ? v.brand : v.name, title: v.name }), mk('small', { textContent: v.done ? `${v.item_type || 'no pallet'} · ${v.name}` : 'Not counted yet' })),
@@ -63,12 +64,12 @@ window.Pallets = (() => {
 
   function show(r) {
     const a = r.result, v = items.find(x => x.id === r.video_id) || {}, total = totalOf(r), out = [];
-    $('plMeta').textContent = `${r.model} · ${costOf(r)} · ${r.seconds} s` + (r.analysed_at ? ' · ' + r.analysed_at.replace('T', ' ') : '');
+    $('plMeta').textContent = [r.model, r.model && costOf(r), `counted in ${r.seconds} s`, r.analysed_at && r.analysed_at.replace('T', ' ')].filter(Boolean).join(' · ');
     $('plPhotos').hidden = false; const stamp = encodeURIComponent(r.analysed_at || '');
     $('plStrip').replaceChildren(...r.frames.map((f, i) => { const src = api(`/pallets/videos/${r.video_id}/photos/${i + 1}?t=${stamp}`);
       return mk('a', { href: src, target: '_blank', rel: 'noopener' }, mk('img', { src, alt: `Photo ${i + 1} at ${f.second} seconds`, loading: 'lazy' }), mk('span', { textContent: f.second + ' s' })); }));
     if (r.checks.length) out.push(mk('div', { className: 'pnotice warn', textContent: 'Please check: ' + r.checks.join(' ') }));
-    out.push(win('Model', null, mk('div', { className: 'row' }, ...runs.map(x => {
+    if (r.model) out.push(win('Model', null, mk('div', { className: 'row' }, ...runs.map(x => {
       const b = mk('button', { className: 'pmodel', onclick: () => show(x) }, mk('b', { textContent: `${x.model}: ${totalOf(x)}` }), mk('small', { textContent: `${costOf(x)} · ${x.seconds} s` }));
       b.setAttribute('aria-pressed', x === r); return b; }))));
     out.push(...a.pallets.map(palletWin));

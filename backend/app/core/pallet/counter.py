@@ -47,6 +47,7 @@ class PalletConfig(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=Path(__file__).resolve().parents[4] / ".env", extra="ignore")
     pallets_enabled: bool = False   # off unless switched on: costs money and has no login
+    pallets_show_models: bool = False   # model names, costs and the comparison: for us, not for viewers
     ai_provider: Literal["google", "cheaper"] = "google"
     gemini_api_key: str = ""
     cheaper_inference_api_key: str = ""

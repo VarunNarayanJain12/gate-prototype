@@ -7,13 +7,21 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.core.pallet.counter import PalletConfig
-from app.services.pallet_service import PalletService
+from app.services.pallet_service import PalletError, PalletService
 
 router = APIRouter(prefix="/api/v1/pallets", tags=["pallets"])
 
 
 class ConfirmIn(BaseModel):
     count: int | None = Field(ge=0, le=100_000)
+
+
+VIEWER_FIELDS = ("video_id", "analysed_at", "seconds", "frames", "checks", "result")
+
+
+def _visible(record: dict) -> dict:
+    """What a viewer may see: the answer, without the model, provider, cost or usage."""
+    return record if PalletConfig().pallets_show_models else {k: record[k] for k in VIEWER_FIELDS if k in record}
 
 
 def _svc(request: Request) -> PalletService:
@@ -23,8 +31,10 @@ def _svc(request: Request) -> PalletService:
 @router.get("/videos")
 def list_videos(request: Request):
     cfg = PalletConfig()
-    return {"videos": _svc(request).overview(), "model": cfg.pallet_model, "backup": cfg.backups[0] if cfg.backups else None,
-            "key_ready": bool(cfg.key)}
+    out = {"videos": _svc(request).overview(), "key_ready": bool(cfg.key), "show_models": cfg.pallets_show_models}
+    if cfg.pallets_show_models:
+        out |= {"model": cfg.pallet_model, "backup": cfg.backups[0] if cfg.backups else None}
+    return out
 
 
 @router.post("/videos", status_code=201)
@@ -34,12 +44,13 @@ def upload_video(request: Request, file: UploadFile):
 
 @router.get("/videos/{vid}/results")
 def results(request: Request, vid: str):
-    return _svc(request).records(vid)
+    records = _svc(request).records(vid)
+    return records if PalletConfig().pallets_show_models else [_visible(r) for r in records[:1]]
 
 
 @router.post("/videos/{vid}/count")
 def count(request: Request, vid: str):
-    return _svc(request).count(vid)
+    return _visible(_svc(request).count(vid))
 
 
 @router.put("/videos/{vid}/confirmed")
@@ -61,4 +72,6 @@ def photo_file(request: Request, vid: str, n: int):
 
 @router.get("/compare")
 def compare(request: Request):
+    if not PalletConfig().pallets_show_models:
+        raise PalletError(404, "not_found", "Not found")
     return _svc(request).comparison()

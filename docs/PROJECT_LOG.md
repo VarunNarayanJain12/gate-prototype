@@ -204,3 +204,6 @@ Same 12 photos, prompt and schema for every model, through Cheaper Inference (zd
 - The owner ran `deploy/set-access.sh`. Checked from outside: every page, photo and API call needs the code; `/files/app.db` is blocked.
 - At the owner's request the 4 counted videos (IMG_3528, IMG_3532, IMG_3537, VIDEO-2026-12-16-23-46-44) with their photos and results were copied to `/opt/gate/data/pallets`. Sent encrypted through the models bucket; `transfer/pallets.bin` there is now an empty file. The other 17 videos are only on the PC.
 - Fix: a video with only comparison runs showed the first model's count (IMG_3537: 36); it now shows the main model's (Terra, 40).
+
+### Model names and costs hidden on the live site (2026-12-29)
+- Owner's request: viewers of the live site must not see which models were tried, their counts or costs. `PALLETS_SHOW_MODELS` is off by default (live) and on in the PC's `.env`. When off, the server itself leaves out model, provider, cost and usage, returns one answer per video, and the comparison page is gone.

@@ -39,7 +39,8 @@ def make(tmp_path, enabled=True):
 
 
 @pytest.fixture
-def client(tmp_path):
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("PALLETS_SHOW_MODELS", "true")
     source = tmp_path / "data" / "pallets" / "source"
     source.mkdir(parents=True)
     w = cv2.VideoWriter(str(source / "clip 1.avi"), cv2.VideoWriter_fourcc(*"MJPG"), 10, (320, 240))
@@ -163,7 +164,7 @@ def test_full_flow(client, monkeypatch):
     assert client.get(API + "/videos/clip_1/results").json() == []
     r = client.post(API + "/videos/clip_1/count").json()
     assert seen["n"] == 12 and r["result"]["pallets"][0]["estimated_total"] == 10
-    assert "backup (m)" in r["checks"][0] and r["cost"] == 0.03
+    assert "the backup was used" in r["checks"][0] and r["cost"] == 0.03
     assert client.get(API + "/videos/clip_1/photos/1").headers["content-type"] == "image/jpeg"
     client.put(API + "/videos/clip_1/confirmed", json={"count": 11})
     v = client.get(API + "/videos").json()["videos"][0]
@@ -217,3 +218,17 @@ def test_main_model_answer_is_shown_before_other_models(client, monkeypatch):
         "weak/clip_1": {**run, "total": 9, "result": answer(9, (5, 4))}, "good/clip_1": {**run, "total": 10, "result": answer()}}})
     assert [r["model"] for r in client.get(API + "/videos/clip_1/results").json()] == ["good", "weak"]
     assert client.get(API + "/videos").json()["videos"][0]["total"] == 10
+
+
+def test_viewers_never_receive_model_names_or_costs(client, monkeypatch):
+    run = {"total": 10, "layers": [[6, 4]], "cost": 0.0021, "seconds": 3, "usage": {"cost": 0.0021}, "result": answer()}
+    write_json(client.root / "compare.json", {"spent": 0.01, "runs": {"secretmodel/clip_1": run, "other/clip_1": run}})
+    monkeypatch.setenv("PALLETS_SHOW_MODELS", "false")
+    monkeypatch.setenv("PALLET_MODEL", "secretmodel")
+    monkeypatch.setattr(counter, "analyse", lambda photos: (Analysis.model_validate(answer()), {
+        "model": "secretmodel", "provider": "cheaper", "seconds": 1, "usage": {"cost": 0.0021}, "backup_used": True, "cost": 0.0021}))
+    shown = client.get(API + "/videos/clip_1/results")
+    assert len(shown.json()) == 1 and shown.json()[0]["result"]["pallets"][0]["estimated_total"] == 10
+    for r in (shown, client.get(API + "/videos"), client.post(API + "/videos/clip_1/count")):
+        assert r.status_code == 200 and not any(x in r.text for x in ("secretmodel", "cheaper", "cost", "usage", "0.0021"))
+    assert client.get(API + "/compare").status_code == 404
