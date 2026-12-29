@@ -53,7 +53,10 @@ def _upload(client, wid, named_bytes, tags=None):
     return client.post(f"/api/v1/workers/{wid}/photos", files=files, data=data)
 
 
-def test_health(client):
+def test_health(client, monkeypatch):
+    monkeypatch.setenv("PALLETS_SHOW_MODELS", "false")
+    assert "models" not in client.get("/health").json() and "sface" not in client.get("/health").text
+    monkeypatch.setenv("PALLETS_SHOW_MODELS", "true")
     body = client.get("/health").json()
     assert body["status"] == "ok" and body["models"] == ["sface", "auraface_glintr100"]
     assert body["db"] == "ok" and body["plate_models_loaded"] is False

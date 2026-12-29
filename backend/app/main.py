@@ -117,9 +117,10 @@ def create_app(settings: Settings | None = None, pipeline: FacePipeline | None =
             db = "error"
         plate_loaded = app.state.plate_scan_service.loaded
         ready = db == "ok" and (plate_loaded or not settings.preload_plate_models)
-        body = {"status": "ok" if ready else "starting", "models": [e.name for e in pipe.embedders],
-                "db": db, "plate_models_loaded": plate_loaded, "policy": policy.version_label, "timezone": policy.timezone,
+        body = {"status": "ok" if ready else "starting", "db": db, "plate_models_loaded": plate_loaded, "policy": policy.version_label, "timezone": policy.timezone,
                 "pallets": pallets_enabled}
+        if PalletConfig().pallets_show_models:   # this page is public: model names only where we chose to show them
+            body["models"] = [e.name for e in pipe.embedders]
         return JSONResponse(body, status_code=200 if ready else 503)
 
     @app.get("/camera", include_in_schema=False)

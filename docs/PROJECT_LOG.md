@@ -215,4 +215,5 @@ Same 12 photos, prompt and schema for every model, through Cheaper Inference (zd
 - Delete, with a question first: face scans, attendance rows, workers (with photos, scans and attendance), plate scans, pallet videos. Deleting a scan works that day's attendance out again. Deletes are permanent and leave one line (ids only) in the server log. Anyone with the access code can delete: there are no separate user rights yet.
 - Clicking a scan, plate or the photo count opens the full photos.
 - Times: SQLite returned UTC without a marker, so pages showed UTC as local time. The API now marks UTC and the page shows Africa/Harare, with dates.
-- Tests: 117 passed; clicked through in a browser on a throwaway copy with sample data. NOT YET on the live site.
+- Tests: 117 passed; clicked through in a browser on a throwaway copy with sample data. Live since 2026-12-29, commit 254c8ae.
+- Owner's request: the status box (system state, face model names, clock) is hidden on the live site, and `/health` no longer names the models there. Both follow `PALLETS_SHOW_MODELS`.

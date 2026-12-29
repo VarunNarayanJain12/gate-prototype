@@ -217,7 +217,7 @@
       </div>
     </nav>
     <div class="grow"></div>
-    <div class="status" aria-live="polite">
+    <div class="status" id="statusBox" aria-live="polite" hidden>
       <span><i class="dot" id="healthDot"></i><span id="healthText">checking</span></span>
       <span id="models" class="note"></span>
       <span id="clock" class="note"></span>
@@ -468,7 +468,8 @@ const tickClock = () => { $('clock').textContent = inTz(new Date(), { weekday: '
 tickClock(); setInterval(tickClock, 15000);
 fetch('/health').then(r => r.json()).then(h => {
   const ok = h.status === 'ok'; $('healthDot').className = 'dot ' + (ok ? 'ok' : 'bad'); $('healthText').textContent = ok ? 'system ready' : 'server problem';
-  $('models').textContent = 'primary ' + h.models[0] + (h.models[1] ? ', fallback ' + h.models[1] : '');
+  $('statusBox').hidden = !h.models;   // shown on our own PC only
+  if (h.models) $('models').textContent = 'primary ' + h.models[0] + (h.models[1] ? ', fallback ' + h.models[1] : '');
   if (h.timezone && h.timezone !== TZ) { TZ = h.timezone; tickClock(); route(); }
   if (h.pallets) { $('navPallets').hidden = false; const sc = el('script'); sc.src = '/pallets.js'; sc.onload = route; document.body.appendChild(sc); }
 }).catch(() => { $('healthDot').className = 'dot bad'; $('healthText').textContent = 'server not reachable'; });
