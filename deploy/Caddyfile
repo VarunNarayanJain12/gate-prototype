@@ -4,14 +4,20 @@ gatedemo.varunnarayanjain.me {
 	encode zstd gzip
 
 	# Photo uploads: the app accepts up to 15 MB per file; allow a few files per request.
-	request_body {
+	@photos not path /api/v1/pallets/videos
+	request_body @photos {
 		max_size 40MB
+	}
+	# Pallet videos: the app accepts up to 300 MB.
+	@videos path /api/v1/pallets/videos
+	request_body @videos {
+		max_size 320MB
 	}
 
 	reverse_proxy 127.0.0.1:8000 {
-		# Face and plate scans take a moment on a small server.
+		# Scans take a moment on a small server; a pallet count can take a few minutes.
 		transport http {
-			response_header_timeout 120s
+			response_header_timeout 290s
 		}
 	}
 

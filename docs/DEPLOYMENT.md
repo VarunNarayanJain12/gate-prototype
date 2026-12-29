@@ -21,6 +21,11 @@ snapshots live on the server disk in `/opt/gate/data`; backups go nightly to a s
 `git push` then `tools/server.sh --deploy` (backs up the database first, installs, restarts, waits for /health).
 Rollback: `tools/server.sh "gate-deploy <older-branch-or-tag>"`; restore data from the last S3 backup if needed.
 
+## Access code, AI key and pallet pages
+In the AWS console open EC2 -> the server -> Connect -> Session Manager, then run `sudo bash /opt/gate/app/deploy/set-access.sh`.
+It asks for both (hidden) and saves them in `/opt/gate/secrets.env`. Until this is done the site has no lock and the pallet pages are off.
+Videos uploaded on the live site stay in `/opt/gate/data/pallets` on the server and are not in the backups.
+
 ## Handy commands
 - Logs: `tools/server.sh "journalctl -u gate-api -n 50 --no-pager"`
 - Memory: `tools/server.sh "free -m"`
@@ -28,5 +33,5 @@ Rollback: `tools/server.sh "gate-deploy <older-branch-or-tag>"`; restore data fr
 - Resize the server: stop it in the EC2 console, change instance type, start (Elastic IP and data stay).
 
 ## Known limits of this POC
-No login (anyone with the link can use it: share carefully, use team test faces only); one worker; models for plates are
+One shared access code (`deploy/set-access.sh`), no user accounts; use team test faces only; one worker; models for plates are
 downloaded from the internet at deploy time (RapidOCR, open-image-models); the plate detector is GPL-3.0 (replace before selling).

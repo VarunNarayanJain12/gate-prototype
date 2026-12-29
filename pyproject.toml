@@ -19,10 +19,11 @@ dependencies = [
   "open-image-models",
   "rapidocr",
   "tzdata",
+  "httpx",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "httpx", "ruff", "pandas", "pyarrow"]
+dev = ["pytest", "ruff", "pandas", "pyarrow"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

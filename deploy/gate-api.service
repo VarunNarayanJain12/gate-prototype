@@ -14,6 +14,11 @@ Environment=GATE_DATA_DIR=/opt/gate/data
 Environment=GATE_MODELS_DIR=/opt/gate/models
 Environment=GATE_DB_URL=sqlite:////opt/gate/data/app.db
 Environment=GATE_PRELOAD_PLATE_MODELS=true
+# Pallet counting. The access code, the AI key and the on switch are in secrets.env (deploy/set-access.sh).
+Environment=AI_PROVIDER=cheaper
+Environment=PALLET_MODEL=gpt-6.1-terra
+Environment=PALLET_BACKUPS=gemini-helium
+EnvironmentFile=-/opt/gate/secrets.env
 # ONE worker on purpose: every worker would load ~800 MB of models, and SQLite has a single writer.
 ExecStart=/opt/gate/app/.venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1
 Restart=always

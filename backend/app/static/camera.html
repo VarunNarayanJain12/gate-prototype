@@ -25,12 +25,13 @@
   /* ---------- shell: sidebar + workspace ---------- */
   .shell { display:grid; grid-template-columns:var(--rail) minmax(0,1fr); min-height:100vh; }
   .rail { background:var(--teal); border-right:3px solid var(--ink); display:flex; flex-direction:column; padding:var(--s3); gap:var(--s3);
-    position:sticky; top:0; height:100vh; }
+    position:sticky; top:0; height:100vh; overflow-y:auto; }
+  .rail > * { flex-shrink:0; }
   .brand { background:var(--paper); border:3px solid var(--ink); border-radius:10px; box-shadow:4px 4px 0 var(--ink); padding:var(--s2) var(--s3); }
   .brand b { display:block; font:700 15px/1.2 var(--pixel); }
   .brand span { font-size:12px; color:var(--mute); }
-  nav { display:grid; gap:var(--s2); }
-  nav a { display:flex; align-items:center; justify-content:space-between; gap:var(--s2); padding:10px var(--s3); text-decoration:none; color:var(--ink);
+  nav { display:grid; gap:var(--s1); }
+  nav a { display:flex; align-items:center; justify-content:space-between; gap:var(--s2); padding:6px var(--s3); text-decoration:none; color:var(--ink);
     border:3px solid transparent; border-radius:10px; font-weight:500; }
   nav a:hover { background:#ffffff55; }
   nav a[aria-current=page] { background:var(--paper); border-color:var(--ink); box-shadow:3px 3px 0 var(--ink); font-weight:500; }
@@ -154,6 +155,34 @@
   textarea { width:100%; min-height:120px; padding:9px 11px; font:inherit; color:var(--ink); background:var(--paper); border:3px solid var(--ink); border-radius:8px; resize:vertical; }
   .crop { max-width:220px; max-height:90px; border:2px solid var(--ink); border-radius:6px; display:block; background:var(--paper); }
   .inline { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--s2); align-items:end; }
+
+  /* ---------- pallets ---------- */
+  .pgrid { display:grid; grid-template-columns:280px minmax(0,1fr); gap:var(--s4); align-items:start; } .pgrid > * { min-width:0; }
+  .vlist { max-height:640px; overflow-y:auto; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--s1); padding:var(--s2); }
+  .vitem { display:flex; width:100%; gap:var(--s2); align-items:center; text-align:left; font:inherit; color:inherit; background:none; border:2px solid transparent; border-radius:8px; padding:6px 8px; cursor:pointer; }
+  .vitem:hover { background:#ffffff66; } .vitem[aria-current=true] { background:var(--paper); border-color:var(--ink); }
+  .vitem div { flex:1; min-width:0; } .vitem b { display:block; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .vitem small { color:var(--mute); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .vitem .n { font:700 15px/1 var(--pixel); }
+  .pmedia { display:grid; grid-template-columns:minmax(200px,280px) minmax(0,1fr); gap:var(--s3); align-items:start; }
+  .pmedia video { transform:none; height:auto; max-height:440px; object-fit:contain; background:#10201f; border:3px solid var(--ink); border-radius:8px; }
+  .strip { display:grid; grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); gap:var(--s2); margin-top:var(--s2); }
+  .strip a { position:relative; display:block; } .strip img { width:100%; aspect-ratio:3/4; object-fit:cover; border:2px solid var(--ink); border-radius:6px; display:block; }
+  .strip span { position:absolute; left:5px; bottom:5px; background:#000a; color:#fff; font-size:11px; padding:0 6px; border-radius:4px; }
+  .pbig { font:700 52px/1 var(--pixel); } .pmid { font:700 26px/1 var(--pixel); }
+  .phero { display:flex; gap:var(--s4); flex-wrap:wrap; align-items:flex-end; }
+  .pill[data-c=high] { background:#c5ebd0; } .pill[data-c=medium] { background:#f8e3a8; } .pill[data-c=low] { background:#f2c3bf; }
+  .layer { display:grid; grid-template-columns:62px minmax(0,1fr) 32px; gap:2px 10px; align-items:center; padding:5px 0; border-bottom:2px dashed var(--line); }
+  .layer strong { text-align:right; } .layer .note { grid-column:2/4; }
+  .cells { display:flex; flex-wrap:wrap; gap:3px; } .cells i { width:15px; height:15px; border:2px solid var(--ink); border-radius:3px; background:var(--orange); }
+  .cells.bucket i { border-radius:50%; } .cells.inferred i { background:none; border:2px dashed #b5662a; }
+  .pinfo { display:grid; grid-template-columns:130px minmax(0,1fr); gap:6px 14px; margin:0; } .pinfo dt { color:var(--mute); } .pinfo dd { margin:0; overflow-wrap:anywhere; }
+  .pmodel { font:inherit; color:inherit; text-align:left; background:var(--paper); border:2px solid var(--ink); border-radius:8px; padding:6px 11px; cursor:pointer; }
+  .pmodel[aria-pressed=true] { background:#cfeae5; box-shadow:3px 3px 0 var(--ink); } .pmodel b { display:block; font-weight:500; } .pmodel small { color:var(--mute); }
+  .pnotice { border:2px solid var(--ink); border-radius:8px; padding:8px 12px; background:var(--paper); margin-bottom:var(--s3); } .pnotice.err { background:#f2c3bf; } .pnotice.warn { background:#f8e3a8; color:var(--ink); }
+  .plink { font:inherit; font-weight:500; font-size:16px; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+  #v-pallets pre { background:#10201f; color:#d8ebe6; padding:var(--s3); border-radius:8px; overflow:auto; max-height:420px; font:12px/1.5 var(--mono); }
+  #v-pallets summary { cursor:pointer; } #truth { width:110px; padding:8px 10px; font:inherit; color:var(--ink); background:var(--paper); border:3px solid var(--ink); border-radius:8px; }
+  @media (max-width:1100px) { .pgrid, .pmedia { grid-template-columns:minmax(0,1fr); } .vlist { max-height:280px; } }
   @media (prefers-reduced-motion:reduce){ *,*::before,*::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -173,6 +202,11 @@
       <a href="#pscan" data-v="pscan">Plate scan</a>
       <a href="#plist" data-v="plist">Approved plates <span class="count" id="nPList">0</span></a>
       <a href="#pevents" data-v="pevents">Plate events <span class="count" id="nPEv">0</span></a>
+      <div id="navPallets" style="display:contents" hidden>
+        <span class="grp" style="margin-top:var(--s2)">Pallets</span>
+        <a href="#pallets" data-v="pallets">Count pallets <span class="count" id="nPallets">0</span></a>
+        <a href="#pcompare" data-v="pcompare">Compare models</a>
+      </div>
     </nav>
     <div class="grow"></div>
     <div class="status" aria-live="polite">
@@ -348,6 +382,28 @@
       <div class="win"><div class="bar"><h2>Waiting for a person</h2><span class="tag" id="tPRev">0</span></div><div class="body tablewrap"><table id="pqueue"></table></div></div>
       <div class="win"><div class="bar"><h2>All plate scans</h2><span class="tag" id="tPEv">0</span></div><div class="body tablewrap"><table id="pevents"></table></div></div>
     </section>
+
+    <!-- PALLETS -->
+    <section class="view" id="v-pallets">
+      <div class="head"><div><h1>Count pallets</h1><p>Choose or upload a video of one pallet. The PC picks 12 sharp photos and sends them to a cloud AI, which counts the boxes layer by layer.</p><p id="plStatus"></p></div>
+        <div><button class="btn primary" id="plUpload">Upload a video</button><input type="file" id="plFile" accept="video/*,.mov,.mkv" hidden></div></div>
+      <div class="pnotice" id="plMsg" role="status" hidden></div>
+      <div class="pgrid">
+        <div class="win"><div class="bar"><h2>Videos</h2><span class="tag" id="tPallets">0</span></div><div class="vlist" id="plList"></div></div>
+        <div>
+          <div class="win"><div class="bar"><h2 id="plName">Choose a video</h2><button class="btn sm primary" id="plGo" hidden>Count this pallet</button></div>
+            <div class="body"><p class="note" id="plMeta" style="margin-bottom:var(--s2)"></p>
+              <div class="pmedia" id="plMedia" hidden><video id="plVideo" controls muted playsinline></video><div id="plPhotos" hidden><p class="note">Photos the AI looked at</p><div class="strip" id="plStrip"></div></div></div></div></div>
+          <div id="plOut" style="margin-top:var(--s4)"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMPARE MODELS -->
+    <section class="view" id="v-pcompare">
+      <div class="head"><div><h1>Compare models</h1><p>The same photos and instructions were given to every model. Click a number to see that model's full answer.</p></div></div>
+      <div class="win"><div class="bar"><h2>Counts</h2><span class="tag" id="cmpSpent"></span></div><div class="body tablewrap"><table id="cmpTable"></table></div></div>
+    </section>
   </main>
 </div>
 
@@ -356,6 +412,8 @@ const $ = id => document.getElementById(id), $$ = s => [...document.querySelecto
 const api = p => '/api/v1' + p, NEED = 5;
 const COACH = ['Look straight at the camera.', 'Turn your head slightly left.', 'Turn your head slightly right.', 'Lift your chin a little.', 'Change expression, or add glasses or a cap.', 'One more in different light, if you can.'];
 let stream = null, shots = [], autoTimer = null, busy = false, camStart = 0, tick = null, recent = [];
+const plainFetch = window.fetch;   // the access code ran out or was changed: ask for it again
+window.fetch = async (...a) => { const r = await plainFetch(...a); if (r.status === 401) location.href = '/login'; return r; };
 const jget = async p => (await fetch(api(p))).json();
 const errText = j => (j && j.error && j.error.message) ? j.error.message : JSON.stringify(j);
 const clear = e => { while (e.firstChild) e.removeChild(e.firstChild); };
@@ -367,13 +425,14 @@ const hms = s => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 
 /* ---------- navigation ---------- */
-const VIEWS = ['scan', 'enroll', 'review', 'attendance', 'workers', 'events', 'pscan', 'plist', 'pevents'];
+const VIEWS = ['scan', 'enroll', 'review', 'attendance', 'workers', 'events', 'pscan', 'plist', 'pevents', 'pallets', 'pcompare'];
 function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'scan';
   VIEWS.forEach(n => $('v-' + n).classList.toggle('on', n === v));
   $$('nav a').forEach(a => { if (a.dataset.v === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (v !== 'scan') stopAuto();
-  ({ review: refreshQueue, attendance: refreshAttendance, workers: refreshWorkers, events: refreshEvents, plist: refreshPList, pevents: refreshPEvents })[v]?.();
+  ({ review: refreshQueue, attendance: refreshAttendance, workers: refreshWorkers, events: refreshEvents, plist: refreshPList, pevents: refreshPEvents, pallets: () => window.Pallets?.show(), pcompare: () => window.Pallets?.compare() })[v]?.();
+  if (v !== 'pallets') $('plVideo').pause();
   refreshCounts();
 }
 window.addEventListener('hashchange', route);
@@ -384,6 +443,7 @@ tickClock(); setInterval(tickClock, 15000);
 fetch('/health').then(r => r.json()).then(h => {
   const ok = h.status === 'ok'; $('healthDot').className = 'dot ' + (ok ? 'ok' : 'bad'); $('healthText').textContent = ok ? 'system ready' : 'server problem';
   $('models').textContent = 'primary ' + h.models[0] + (h.models[1] ? ', fallback ' + h.models[1] : '');
+  if (h.pallets) { $('navPallets').hidden = false; const sc = el('script'); sc.src = '/pallets.js'; sc.onload = route; document.body.appendChild(sc); }
 }).catch(() => { $('healthDot').className = 'dot bad'; $('healthText').textContent = 'server not reachable'; });
 
 /* ---------- camera (one stream, shared by Scan and Enroll) ---------- */

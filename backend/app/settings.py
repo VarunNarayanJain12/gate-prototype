@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     data_dir: Path = ROOT / "data"
     models_dir: Path = ROOT / "models"
     config_dir: Path = ROOT / "config"
+    access_code: str = ""                # when set, the whole site asks for it (see app/access.py)
     preload_plate_models: bool = False   # server sets GATE_PRELOAD_PLATE_MODELS=true: no slow first scan
 
 

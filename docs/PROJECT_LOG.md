@@ -132,3 +132,70 @@ Each step must end runnable and checked.
 - Smoke test passes on the live URL (13/13). Memory after load: ~1.1 GB used of 1.8 GB, swap unused; process RSS ~790 MB. Manual backup to S3 works (516 KB).
 - Timing: 4.5 MB phone photo takes ~12 s from this PC, mostly upload (tiny request 1.2 s; server read of a blank image 0.2 s). Idea: shrink photos in the browser before upload.
 - Not yet done: webcam over HTTPS in a real browser, reboot test, backup restore drill, demo data/rehearsal, face-scan speed on server (2.5 s for one scan including upload).
+
+## 2026-12-29 - Handoff: decisions since the deploy, and lessons to keep
+(Where older sections disagree with newer dated ones, the newer one wins. Section 5 "nothing built yet" is out of date.)
+
+Decisions
+- This repo and server are ONLY for Sumanta sir's work. The owner's own multi-organisation face-attendance product is a separate folder, repo and server; do not build it here.
+- The live demo must not be disturbed. It holds data added since the deploy (2026-12-29: 2 workers, 6 approved plates), so never reset or overwrite `/opt/gate/data`.
+- SQLite and no login are accepted for this POC. Postgres/Supabase only if several sites or servers need it.
+- A further POC for Sumanta sir is coming; its scope is not written down yet.
+
+Known gaps in the live demo
+- No login, and `/files` serves photos to anyone who has the URL. No liveness check: a photo of a face can pass.
+- Not done, as far as this log knows: reboot test, backup restore drill, browser-side photo shrink (a 4.5 MB photo took ~12 s from the owner's PC, probably mostly upload).
+- YOLOv9 plate detector weights are GPL-3.0: replace before selling. SFace training-data terms not verified.
+- No real Zimbabwe gate photos yet. Accuracy numbers come from public datasets and 15 hand-labelled Kerala plates.
+
+Lessons
+- `create_app` runs Alembic migrations on every start: pointing a new build at a database changes that database.
+- `db/repositories/workers.py` uses `func.iif` (works on SQLite, reported to fail on Postgres).
+- One uvicorn worker only: the process uses ~790 MB and the server has 1.8 GB, so a second heavy model needs measuring first.
+- Deploy: `AWS_PROFILE=gate-deployer bash tools/server.sh --deploy` (deploys what is pushed to `main`). The default AWS profile belongs to another project.
+- Git Bash `curl` fails against the live HTTPS address on this PC; use Python `requests` or `scripts/smoke_test.py`.
+- `scripts/smoke_test.py` leaves an inactive "Smoke Test" worker and the 5 test plates behind; run it on a local throwaway server, not casually on the live one.
+
+## 2026-12-29 (later) - Pallet counting POC started
+- Request (Sumanta sir's email, 2026-12-29): count cartons/boxes on each pallet from shop-floor videos with cloud LLM APIs, starting with Gemini; output everything visible as simple JSON; show it on a page. Cloud AI is allowed for THIS POC only (exception to the "no cloud AI" rule).
+- Confidential: videos may go to AI providers, not to other people. Sir approved Google's free tier (told: Google may use the data and human reviewers may read it). Videos, frames and results live in `data/pallets/` (git-ignored).
+- App: first built as a separate page (`pallet_poc/`); later the same day moved into the gate app, see below.
+- How: video -> 12 sharpest evenly spread frames (on the PC) -> one request with all 12 -> JSON checked against a schema -> page. Code warns if layers do not add up to the total.
+- Model: `gemini-4-hydrogen` on the free tier; `gemini-helium` / `gemini-3.8-flash` when it is busy. Backup: Cheaper Inference (`AI_PROVIDER=cheaper`, always sends `zdr: true`), owner's limit $1 total; `compare.py` stops at $0.80.
+- 21 videos, one main pallet each; some are buckets, not cartons.
+- First result: IMG_3528 = 50 cartons (16+16+16+2), 34 s. Not yet confirmed by a person. Accuracy is NOT known yet.
+- Problem seen: the free tier often answers 503 "high demand".
+- Lesson: decoding several videos at once freezes this PC; do one at a time.
+
+### Pallet POC: model comparison (2026-12-29)
+Same 12 photos, prompt and schema for every model, through Cheaper Inference (zdr on). Expected counts 25 / 40 / 50 (IMG_3532 / 3537 / 3528) are Claude's (first two) and Gemini's (third): NOT yet confirmed by a person.
+- GPT-6.1 Terra 25/40/50, ~$0.035 and 20-31 s per video. Qwen4 Max 25/40/50, ~$0.048, 54-106 s. Gemini 4 Hydrogen 25/failed (incomplete JSON)/50, ~$0.08, 68-86 s.
+- Wrong on at least two of three: Qwen4 35B 25/36/38, Muse Ember 1.1 25/52/62, GPT-6 Luna 33/64/37, Claude Haiku 5.5 26/64/26 (all under $0.004).
+- Not run (budget stop): GPT-6.2 Sol, Gemini 4 Neon. Reported cost of the 20 finished runs $0.44, plus one failed Hydrogen run (up to ~$0.13).
+- Recommended: GPT-6.1 Terra (pending owner's OK). 3 pallets is a shortlist test, not an accuracy figure. Free tier too unreliable for a demo.
+- Lesson: Muse Ember needs `additionalProperties: false` on every object in the JSON schema.
+
+### Pallet POC: switched to GPT-6.1 Terra, 4th pallet (2026-12-29)
+- Owner approved: `AI_PROVIDER=cheaper`, `GEMINI_MODEL=gpt-6.1-terra` in `pallet_poc/.env`. Page server restarted; 10 tests pass.
+- `VIDEO-2026-12-16-23-46-44` (Zamanita 4x5 L, the other video set): Terra 50 = 5 layers x 10, its own confidence "low" (inside of the stack is not visible). Claude's count, made before the call: also 50. Not confirmed by a person.
+- Cost $0.0218, 26.2 s (fewer input tokens than the IMG videos: 9,277 against 21,865). Running total $0.46 reported, under $0.60 counting the failed Hydrogen run.
+- Gemini Helium (not tested in the comparison): Google price $1.50 in / $7.50 out per 1M tokens, same as Hydrogen, free tier available. Via Cheaper Inference listed at $1.059 / $5.295; Terra listed at $0.70 / $3.50. Source: aistudio.google.com/docs/pricing and Cheaper Inference `/v1/models`, read 2026-12-29.
+
+### Pallet counting moved into the gate app (2026-12-29)
+- Owner's decision: one site for faces, plates and pallets. Replaces the separate `pallet_poc/` app on port 8010 (folder removed).
+- Run on this PC: `.venv/Scripts/python -m uvicorn app.main:create_app --factory --app-dir backend --port 8000`, then http://127.0.0.1:8000. New sidebar section "Pallets": Count pallets (videos, upload, results, real count) and Compare models.
+- Code: `backend/app/core/pallet/`, `services/pallet_service.py`, `api/pallets.py` (`/api/v1/pallets`), `static/pallets.js`, `scripts/pallet_batch.py`, `scripts/pallet_compare.py`. Keys and settings moved to `.env` in the project root (git-ignored); see `.env.example`.
+- Main model `gpt-6.1-terra`, backup `gemini-helium` (used once if Terra is busy twice, times out, is withdrawn or returns broken JSON; the page says so when it happens). Backup switching is tested with simulated failures only.
+- Helium test on `VIDEO-2026-12-16-23-46-44`: 50 = 5 x 10, same as Terra and Claude. $0.067, 41 s (Terra $0.022, 26 s). Real count not confirmed by a person. Reported spend $0.53 in total, under $0.67 counting the failed Hydrogen run. `pallet_compare.py` stop raised from $0.80 to $0.90. Counts started from the page are not covered by that stop.
+- Pallet pages are OFF unless `PALLETS_ENABLED=true`: on a public server without a login anyone could see confidential videos and spend credits. ON on this PC, not deployed.
+- SECURITY: `/files` served the whole data folder, so `https://gatedemo.varunnarayanjain.me/files/app.db` is downloadable by anyone (checked with a headers-only request: 200). Fixed in code (only `photos/` and `snapshots/` are served), NOT YET DEPLOYED. Worker photos and snapshots are still public to anyone with the link.
+- Tests: 99 passed. Checked in the browser: all pallet screens, an upload, the plate page. Not checked: a paid count started from the new page, deployment, server memory.
+
+### Access code and going live (2026-12-29)
+- Owner approved: pallet pages on the live site, behind one shared access code for the owner and Sumanta sir. The code locks the WHOLE site (faces, plates, photos, pallets): `backend/app/access.py`, signed cookie for 7 days, 5 wrong tries per address then a 15 minute wait.
+- The owner types the code and the Cheaper Inference key on the server with `deploy/set-access.sh`; they live in `/opt/gate/secrets.env`, never in Git or in AWS command logs. Until then the live site is unlocked and its pallet pages are off.
+- The server gets code only. The 21 videos, their results and `.env` are git-ignored and stay on the PC, so the live pallet page starts empty. Videos uploaded there stay on the server disk (`/opt/gate/data/pallets`), and are left out of the S3 backups.
+- Measured on the PC with the longest video (100 s, 1080p, 195 MB): photo picking needs ~105 MB extra memory and 35 s. Server has ~1,000 MB available, 23 GB free disk. Speed on the server NOT measured.
+- Caddy: 320 MB limit for pallet uploads only, 290 s reply limit.
+- `/files/app.db`: the only request in the server's current web log is our own headers-only check.
+- Tests: 104 passed.

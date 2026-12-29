@@ -11,14 +11,17 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, text
 
-from app.api import face, plates, workers
+from app.access import add_access_code
+from app.api import face, pallets, plates, workers
 from app.core.face.pipeline import FacePipeline
+from app.core.pallet.counter import PalletConfig
 from app.db.migrate import upgrade_to_head
 from app.db.models import Gate, Site
 from app.db.session import make_engine, make_session_factory
 from app.services.attendance_service import AttendanceService
 from app.services.enrollment_service import EnrollmentService
 from app.services.gallery import GalleryCache
+from app.services.pallet_service import PalletError, PalletService
 from app.services.plate_scan_service import PlateScanService
 from app.services.storage import Storage
 from app.settings import Settings, load_face_policy
@@ -36,6 +39,15 @@ def _seed_default_gates(session_factory) -> None:
             s.commit()
 
 
+class PublicFiles(StaticFiles):
+    """Serves worker photos and scan snapshots only. The database and the confidential pallet videos sit in
+    the same data folder and must never be downloadable from here."""
+
+    def lookup_path(self, path: str):
+        first = Path(path).parts[0] if Path(path).parts else ""
+        return super().lookup_path(path) if first in ("photos", "snapshots") else ("", None)
+
+
 def _default_plate_reader():
     from app.core.plate.reader import PlateReader  # heavy: loaded on the first plate scan
 
@@ -43,8 +55,10 @@ def _default_plate_reader():
 
 
 def create_app(settings: Settings | None = None, pipeline: FacePipeline | None = None,
-               plate_reader_factory=None) -> FastAPI:
+               plate_reader_factory=None, pallets_enabled: bool | None = None) -> FastAPI:
     settings = settings or Settings()
+    if pallets_enabled is None:
+        pallets_enabled = PalletConfig().pallets_enabled
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -80,6 +94,10 @@ def create_app(settings: Settings | None = None, pipeline: FacePipeline | None =
             "error": {"code": "http_error", "message": str(exc.detail)}}
         return JSONResponse(body, status_code=exc.status_code)
 
+    @app.exception_handler(PalletError)
+    async def _pallet_error(_, exc: PalletError):
+        return JSONResponse({"error": {"code": exc.code, "message": exc.message}}, status_code=exc.status)
+
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_, exc: RequestValidationError):
         return JSONResponse({"error": {"code": "validation_error", "message": "invalid request",
@@ -96,7 +114,8 @@ def create_app(settings: Settings | None = None, pipeline: FacePipeline | None =
         plate_loaded = app.state.plate_scan_service.loaded
         ready = db == "ok" and (plate_loaded or not settings.preload_plate_models)
         body = {"status": "ok" if ready else "starting", "models": [e.name for e in pipe.embedders],
-                "db": db, "plate_models_loaded": plate_loaded, "policy": policy.version_label}
+                "db": db, "plate_models_loaded": plate_loaded, "policy": policy.version_label,
+                "pallets": pallets_enabled}
         return JSONResponse(body, status_code=200 if ready else 503)
 
     @app.get("/camera", include_in_schema=False)
@@ -110,7 +129,16 @@ def create_app(settings: Settings | None = None, pipeline: FacePipeline | None =
     app.include_router(workers.router)
     app.include_router(face.router)
     app.include_router(plates.router)
-    # NOTE: photos and snapshots are served without login in this prototype. Add auth before
-    # anyone uses it on a real network.
-    app.mount("/files", StaticFiles(directory=settings.data_dir), name="files")
+    if pallets_enabled:
+        app.state.pallet_service = PalletService(settings.data_dir)
+        app.include_router(pallets.router)
+
+        @app.get("/pallets.js", include_in_schema=False)
+        def pallets_script():
+            return FileResponse(Path(__file__).parent / "static" / "pallets.js", headers={"Cache-Control": "no-cache"})
+
+    if settings.access_code:
+        add_access_code(app, settings.access_code)
+    # NOTE: without an access code, photos and snapshots are open to anyone who can reach the server.
+    app.mount("/files", PublicFiles(directory=settings.data_dir), name="files")
     return app
