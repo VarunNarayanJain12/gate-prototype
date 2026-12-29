@@ -217,3 +217,16 @@ Same 12 photos, prompt and schema for every model, through Cheaper Inference (zd
 - Times: SQLite returned UTC without a marker, so pages showed UTC as local time. The API now marks UTC and the page shows Africa/Harare, with dates.
 - Tests: 117 passed; clicked through in a browser on a throwaway copy with sample data. Live since 2026-12-29, commit 254c8ae.
 - Owner's request: the status box (system state, face model names, clock) is hidden on the live site, and `/health` no longer names the models there. Both follow `PALLETS_SHOW_MODELS`.
+
+### Enroll by uploading photos (2026-12-29)
+- Owner's request: Enroll takes uploaded photos as well as camera photos, or both together (up to 20 at one time).
+- The browser turns each photo upright and shrinks it to at most 2000 px (JPEG), then it goes through the same checks, duplicate question and saving as a camera photo. A file the browser cannot open (such as HEIC in Chrome) is refused with a message.
+- What is stored: the photo itself as a file on the server, and in the database only the face fingerprints, quality numbers and the file path. The 112x112 face crop is made in memory and not saved.
+- Tests: 117 passed; clicked through on a throwaway copy with one public test face (JPG, PNG, 5000 px photo, sideways phone photo, no face, unreadable file), including the duplicate question and a scan. NOT tested with real phone photos of several people. Deployed at the owner's request on 2026-12-29.
+
+### Report doc updated for the client demo (2026-12-29)
+- The one shared Google Doc now has: a demo guide with screenshots, the pallet module, new overview and pallet diagrams, tools table, pallet results (7c), new limits and next steps, and a source code section with the GitHub link. Old lines that said "no cloud" or "81 tests" were corrected. Face and plate results were not changed.
+- The doc is for Sumanta sir only, so it names the AI models and costs. It does not contain the access code.
+- The owner confirmed that the 4 pallet counts (50, 25, 40, 50) match a hand count.
+- Screenshots came from a throwaway copy on the PC with public LFW faces and test plates, not from the live site.
+- Git history checked for common key formats, .env files, databases and videos: none found. The repository is private; sir needs to be given access.

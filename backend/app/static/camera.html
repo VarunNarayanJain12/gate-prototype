@@ -59,7 +59,7 @@
 
   /* ---------- window: the one container used everywhere ---------- */
   .win { background:var(--peach); border:3px solid var(--ink); border-radius:12px; box-shadow:5px 5px 0 var(--ink); overflow:hidden; }
-  .win + .win { margin-top:var(--s4); }
+  .win + .win { margin-top:var(--s4); } .split > .win + .win { margin-top:0; }
   .bar { display:flex; align-items:center; gap:var(--s2); padding:7px var(--s3); background:var(--paper); border-bottom:3px solid var(--ink); }
   .bar h2 { font:700 13px/1 var(--pixel); flex:1; }
   .tag { font-size:12px; background:var(--peach); border:2px solid var(--ink); border-radius:999px; padding:0 9px; }
@@ -109,7 +109,7 @@
   .two { display:grid; grid-template-columns:1fr 2fr; gap:var(--s2); }
   .slots { display:grid; grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); gap:var(--s2); }
   .slot { position:relative; aspect-ratio:4/3; border:3px dashed #c9a98a; border-radius:8px; background:var(--paper); display:grid; place-items:center; color:#c9a98a; font-size:12px; }
-  .slot.full { border:3px solid var(--ink); } .slot img { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); border-radius:5px; display:block; }
+  .slot.full { border:3px solid var(--ink); } .slot img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); border-radius:5px; display:block; } .slot.up img { transform:none; }
   .slot button { position:absolute; right:-7px; top:-7px; width:22px; height:22px; border-radius:50%; border:2px solid var(--ink); background:var(--deny); color:#fff; font:700 12px/1 var(--mono); cursor:pointer; }
   .meter { height:14px; border:3px solid var(--ink); border-radius:8px; background:var(--paper); overflow:hidden; }
   .meter > span { display:block; height:100%; width:0; background:repeating-linear-gradient(135deg,var(--teal) 0 8px,var(--teal-deep) 8px 16px); transition:width .25s; }
@@ -290,6 +290,7 @@
             <div class="two"><div><label for="code">Employee code</label><input type="text" id="code" placeholder="E001" autocomplete="off"></div>
               <div><label for="name">Full name</label><input type="text" id="name" placeholder="Tendai Moyo" autocomplete="off"></div></div>
             <div class="slots" id="slots"></div>
+            <div class="row"><button class="btn sm" id="upShots">Upload photos</button><input type="file" id="shotfiles" accept="image/*" multiple hidden><span class="note">Use the camera, upload photos of one person, or both.</span></div>
             <div class="meter" aria-hidden="true"><span id="meterfill"></span></div>
             <div class="row"><button class="btn" id="clearShots">Clear photos</button><button class="btn primary" id="save" disabled>Save worker</button></div>
             <div class="msg" id="enrollmsg" role="status"></div>
@@ -506,7 +507,7 @@ function frameBlob() {
 function renderSlots() {
   const box = $('slots'); clear(box); const n = Math.max(NEED, shots.length);
   for (let i = 0; i < n; i++) {
-    const s = el('div', shots[i] ? undefined : String(i + 1), 'slot' + (shots[i] ? ' full' : ''));
+    const s = el('div', shots[i] ? undefined : String(i + 1), 'slot' + (shots[i] ? ' full' : '') + (shots[i]?.name ? ' up' : ''));
     if (shots[i]) { const img = el('img'); img.src = shots[i].url; img.alt = 'photo ' + (i + 1); s.appendChild(img);
       const x = el('button', '×'); x.setAttribute('aria-label', 'Remove photo ' + (i + 1)); x.onclick = () => { URL.revokeObjectURL(shots[i].url); shots.splice(i, 1); renderSlots(); }; s.appendChild(x); }
     box.appendChild(s);
@@ -514,10 +515,33 @@ function renderSlots() {
   $('shotcount').textContent = shots.length + ' of ' + NEED; $('meterfill').style.width = Math.min(100, shots.length / NEED * 100) + '%'; $('save').disabled = shots.length === 0; refreshCoach();
 }
 function refreshCoach() {
-  $('coach').textContent = !stream ? 'start the camera' : shots.length >= NEED ? 'enough photos, add more or save'
+  $('coach').textContent = !stream ? 'start the camera or upload photos' : shots.length >= NEED ? 'enough photos, add more or save'
     : COACH[Math.min(shots.length, COACH.length - 1)];
 }
 $('capture').onclick = async () => { const blob = await frameBlob(); if (!blob) return; shots.push({ blob, url: URL.createObjectURL(blob) }); renderSlots(); };
+/* uploaded photos: turned upright and shrunk in the browser, then saved the same way as camera photos */
+const MAX_SHOTS = 20, MAX_SIDE = 2000;
+async function shrinkPhoto(file) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  try {
+    img.src = url; await img.decode();
+    const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.92));
+  } finally { URL.revokeObjectURL(url); }
+}
+async function addPhotoFiles(files) {
+  const msg = $('enrollmsg'), bad = []; if (!files.length) return;
+  msg.className = 'msg'; msg.textContent = 'Opening the photos...'; $('upShots').disabled = true;
+  for (const f of files) {
+    if (shots.length >= MAX_SHOTS) { bad.push(f.name + ': ' + MAX_SHOTS + ' photos is the most at one time'); continue; }
+    const blob = await shrinkPhoto(f).catch(() => null);
+    if (blob) shots.push({ blob, url: URL.createObjectURL(blob), name: f.name }); else bad.push(f.name + ': this browser cannot open it, use a JPG or PNG');
+  }
+  $('upShots').disabled = false; renderSlots(); msg.className = 'msg' + (bad.length ? ' err' : ''); msg.textContent = bad.length ? 'Not added:\n' + bad.join('\n') : '';
+}
+$('upShots').onclick = () => $('shotfiles').click();
+$('shotfiles').onchange = e => { const files = [...e.target.files]; e.target.value = ''; addPhotoFiles(files); };
 $('clearShots').onclick = () => { shots.forEach(s => URL.revokeObjectURL(s.url)); shots = []; renderSlots(); $('enrollmsg').textContent = ''; };
 const REJECT = { no_face_found: 'no face found', face_too_small: 'face too small, move closer', not_an_image: 'not an image', duplicate_photo: 'same as a photo already saved', file_too_large: 'file too large', low_quality: 'not clear enough' };
 function askSamePerson(m) {
@@ -529,7 +553,7 @@ $('save').onclick = async () => {
   if (!code || !name) { msg.className = 'msg err'; msg.textContent = 'Enter an employee code and a full name first.'; return; }
   $('save').disabled = true;
   try {
-    const photos = () => { const fd = new FormData(); shots.forEach((s, i) => fd.append('files', s.blob, 'shot' + (i + 1) + '.jpg')); return fd; };
+    const photos = () => { const fd = new FormData(); shots.forEach((s, i) => fd.append('files', s.blob, s.name || 'shot' + (i + 1) + '.jpg')); return fd; };
     const l = await jget('/workers?size=200&query=' + encodeURIComponent(code)), known = l.items.find(x => x.employee_code === code);
     let note = known ? code + ' already exists (' + known.full_name + '), adding photos to them.\n' : '', who = known ? known.full_name : name;
     const send = different => { const fd = photos(); fd.append('employee_code', code); fd.append('full_name', name); fd.append('different_person', different); return fetch(api('/workers/enroll'), { method: 'POST', body: fd }); };
