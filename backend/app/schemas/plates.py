@@ -1,9 +1,11 @@
 """Request and response shapes for the plate API."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 
 from pydantic import BaseModel, Field
+
+from app.schemas.common import UtcTime
 
 
 class PlateIn(BaseModel):
@@ -76,14 +78,14 @@ class PlateScanOut(BaseModel):
     other_plates: list[dict]
     snapshot_url: str | None
     crop_url: str | None
-    timestamp: datetime | None
+    timestamp: UtcTime | None
     duplicate: bool
     dry_run: bool
 
 
 class PlateEventOut(BaseModel):
     id: str
-    occurred_at: datetime
+    occurred_at: UtcTime
     outcome: str
     country: str
     reason_code: str | None

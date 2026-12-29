@@ -15,8 +15,10 @@ from app.deps import get_session
 from app.schemas.plates import (AddResult, AddRowResult, CheckIn, PlateBulkIn, PlateEventList, PlateEventOut, PlateList,
                                 PlateOut, PlateReviewIn, PlateScanOut, PlateUpdate)
 from app.services import plate_list_service as svc
+from app.services import record_service
 from app.services.attendance_service import ScanError
 from app.services.plate_scan_service import PlateScanService
+from app.services.storage import Storage
 
 router = APIRouter(prefix="/api/v1/plates", tags=["plates"])
 
@@ -131,6 +133,15 @@ def get_event(event_id: str, s: Session = Depends(get_session)):
     if ev is None:
         raise _error(404, "event_not_found", event_id)
     return _event_out(ev, s.get(ApprovedPlate, ev.matched_plate_id) if ev.matched_plate_id else None)
+
+
+@router.delete("/events/{event_id}", status_code=204)
+def delete_event(request: Request, event_id: str, s: Session = Depends(get_session)):
+    """Removes the scan and its photos."""
+    ev = s.get(PlateEvent, event_id)
+    if ev is None:
+        raise _error(404, "event_not_found", event_id)
+    record_service.delete_plate_event(s, ev, Storage(_scanner(request).data_dir))
 
 
 @router.post("/events/{event_id}/review", response_model=PlateEventOut)

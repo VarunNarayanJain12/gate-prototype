@@ -19,7 +19,7 @@ from app.db.migrate import upgrade_to_head
 from app.db.models import Gate, Site
 from app.db.session import make_engine, make_session_factory
 from app.services.attendance_service import AttendanceService
-from app.services.enrollment_service import EnrollmentService
+from app.services.enrollment_service import EnrollmentService, SamePersonError
 from app.services.gallery import GalleryCache
 from app.services.pallet_service import PalletError, PalletService
 from app.services.plate_scan_service import PlateScanService
@@ -98,6 +98,10 @@ def create_app(settings: Settings | None = None, pipeline: FacePipeline | None =
     async def _pallet_error(_, exc: PalletError):
         return JSONResponse({"error": {"code": exc.code, "message": exc.message}}, status_code=exc.status)
 
+    @app.exception_handler(SamePersonError)
+    async def _same_person(_, exc: SamePersonError):
+        return JSONResponse({"error": {"code": "same_person", "message": str(exc), "matches": exc.matches}}, status_code=409)
+
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_, exc: RequestValidationError):
         return JSONResponse({"error": {"code": "validation_error", "message": "invalid request",
@@ -114,7 +118,7 @@ def create_app(settings: Settings | None = None, pipeline: FacePipeline | None =
         plate_loaded = app.state.plate_scan_service.loaded
         ready = db == "ok" and (plate_loaded or not settings.preload_plate_models)
         body = {"status": "ok" if ready else "starting", "models": [e.name for e in pipe.embedders],
-                "db": db, "plate_models_loaded": plate_loaded, "policy": policy.version_label,
+                "db": db, "plate_models_loaded": plate_loaded, "policy": policy.version_label, "timezone": policy.timezone,
                 "pallets": pallets_enabled}
         return JSONResponse(body, status_code=200 if ready else 503)
 

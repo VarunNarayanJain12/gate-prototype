@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,7 +20,8 @@ from app.schemas.workers import (
     WorkerOut,
     WorkerUpdate,
 )
-from app.services.enrollment_service import EnrollmentService
+from app.services import record_service
+from app.services.enrollment_service import EnrollmentResult, EnrollmentService
 
 router = APIRouter(prefix="/api/v1/workers", tags=["workers"])
 
@@ -60,6 +62,45 @@ def list_workers(query: str | None = None, status: str | None = None,
     return WorkerList(items=[_out(w, n, a) for w, n, a in rows], total=total)
 
 
+def _enrolled(worker_id: int, result: EnrollmentResult) -> EnrollmentOut:
+    return EnrollmentOut(worker_id=worker_id, results=[PhotoResultOut(**vars(r)) for r in result.results],
+                         warnings=result.warnings)
+
+
+@router.post("/enroll", response_model=EnrollmentOut)
+async def enroll(employee_code: str = Form(min_length=1, max_length=50), full_name: str = Form(min_length=1, max_length=200),
+                 files: list[UploadFile] = File(...), different_person: bool = Form(False),
+                 s: Session = Depends(get_session), service: EnrollmentService = Depends(get_enrollment_service)):
+    """New worker and photos in one step. If the face is already enrolled the answer is 409 `same_person` and
+    nothing is saved. A code that exists already gets the photos added."""
+    payload = [(f.filename or "upload", await f.read()) for f in files]
+    w = workers_repo.get_by_code(s, employee_code) or workers_repo.create(s, employee_code, full_name, None)
+    return _enrolled(w.id, service.add_photos(s, w.id, payload, None, different_person))
+
+
+@router.get("/duplicates")
+def duplicates(s: Session = Depends(get_session), service: EnrollmentService = Depends(get_enrollment_service)):
+    """Pairs of workers that look like the same person."""
+    if not service.pipeline.embedders:
+        return {"items": []}
+    return {"items": record_service.possible_duplicates(s, service.pipeline.embedders[0].name,
+                                                        service.policy.enrollment.duplicate_identity_threshold)}
+
+
+class MergeIn(BaseModel):
+    from_worker_id: int
+
+
+@router.post("/{worker_id}/merge", response_model=WorkerOut)
+def merge_worker(worker_id: int, body: MergeIn, s: Session = Depends(get_session)):
+    """Move everything of `from_worker_id` to this worker and remove the other record. Cannot be undone."""
+    if worker_id == body.from_worker_id:
+        raise _error(422, "same_worker", "Choose two different workers.")
+    record_service.merge(s, _get_or_404(s, worker_id), _get_or_404(s, body.from_worker_id))
+    w = _get_or_404(s, worker_id)
+    return _out(w, len(w.photos), faces_repo.accepted_count(s, w.id))
+
+
 @router.get("/{worker_id}", response_model=WorkerOut)
 def get_worker(worker_id: int, s: Session = Depends(get_session)):
     w = _get_or_404(s, worker_id)
@@ -76,9 +117,15 @@ def update_worker(worker_id: int, body: WorkerUpdate, s: Session = Depends(get_s
 
 
 @router.delete("/{worker_id}", response_model=WorkerOut)
-def deactivate_worker(worker_id: int, s: Session = Depends(get_session)):
-    """Soft delete: the worker is marked inactive and their history is kept."""
+def delete_worker(worker_id: int, permanent: bool = False, s: Session = Depends(get_session),
+                  service: EnrollmentService = Depends(get_enrollment_service)):
+    """Marks the worker inactive and keeps their history. permanent=true removes the worker, photos, scans
+    and attendance for good."""
     w = _get_or_404(s, worker_id)
+    if permanent:
+        out = _out(w)
+        record_service.delete_worker(s, w, service.storage)
+        return out
     w.status = "inactive"
     s.flush()
     return _out(w, len(w.photos), faces_repo.accepted_count(s, w.id))
@@ -94,7 +141,7 @@ def list_photos(worker_id: int, s: Session = Depends(get_session)):
 
 @router.post("/{worker_id}/photos", response_model=EnrollmentOut)
 async def upload_photos(worker_id: int, files: list[UploadFile] = File(...),
-                        tags: str | None = Form(default=None),
+                        tags: str | None = Form(default=None), different_person: bool = Form(False),
                         s: Session = Depends(get_session),
                         service: EnrollmentService = Depends(get_enrollment_service)):
     """Upload several photos. `tags` is an optional JSON object (angle, ppe, lighting)
@@ -109,9 +156,7 @@ async def upload_photos(worker_id: int, files: list[UploadFile] = File(...),
         if not isinstance(parsed, dict):
             raise _error(422, "bad_tags", "tags must be a JSON object")
     payload = [(f.filename or "upload", await f.read()) for f in files]
-    result = service.add_photos(s, worker_id, payload, parsed)
-    return EnrollmentOut(
-        results=[PhotoResultOut(**vars(r)) for r in result.results], warnings=result.warnings)
+    return _enrolled(worker_id, service.add_photos(s, worker_id, payload, parsed, different_person))
 
 
 @router.delete("/{worker_id}/photos/{photo_id}", status_code=204)

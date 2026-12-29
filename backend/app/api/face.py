@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session
 from app.db.models import AttendanceDay, FaceEvent, Worker
 from app.deps import get_session
 from app.schemas.face import AttendanceOut, AttendanceRow, EventList, EventOut, ReviewIn, ScanOut
+from app.services import record_service
 from app.services.attendance_service import AttendanceService, ScanError
+from app.services.storage import Storage
 
 router = APIRouter(prefix="/api/v1", tags=["face"])
 
@@ -74,6 +76,22 @@ def get_event(event_id: str, s: Session = Depends(get_session)):
         raise HTTPException(404, detail={"error": {"code": "event_not_found", "message": event_id}})
     w = s.get(Worker, ev.worker_id) if ev.worker_id else None
     return _event_out(ev, w.full_name if w else None)
+
+
+@router.delete("/face/events/{event_id}", status_code=204)
+def delete_event(request: Request, event_id: str, s: Session = Depends(get_session)):
+    """Removes the scan and its photo, and works that day's attendance out again without it."""
+    ev = s.get(FaceEvent, event_id)
+    if ev is None:
+        raise HTTPException(404, detail={"error": {"code": "event_not_found", "message": event_id}})
+    record_service.delete_face_event(s, ev, Storage(_service(request).data_dir), _service(request).tz)
+
+
+@router.delete("/attendance/{worker_id}/{day}", status_code=204)
+def delete_attendance(worker_id: int, day: date, s: Session = Depends(get_session)):
+    """Takes the worker off that day's list. The scans stay; a new scan that day marks them present again."""
+    if not record_service.delete_attendance(s, worker_id, day):
+        raise HTTPException(404, detail={"error": {"code": "attendance_not_found", "message": "Not on this day's list."}})
 
 
 @router.post("/face/events/{event_id}/review", response_model=EventOut)

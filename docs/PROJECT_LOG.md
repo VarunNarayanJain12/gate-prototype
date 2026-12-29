@@ -207,3 +207,12 @@ Same 12 photos, prompt and schema for every model, through Cheaper Inference (zd
 
 ### Model names and costs hidden on the live site (2026-12-29)
 - Owner's request: viewers of the live site must not see which models were tried, their counts or costs. `PALLETS_SHOW_MODELS` is off by default (live) and on in the PC's `.env`. When off, the server itself leaves out model, provider, cost and usage, returns one answer per video, and the comparison page is gone.
+
+### Duplicate workers, merge, delete, photo viewer, times (2026-12-29)
+- Problem: one person could be enrolled twice (V001 and V002) and be marked present twice; the old check only warned after saving.
+- Now: `POST /api/v1/workers/enroll` checks the face first and saves nothing if at least 2 of the new photos match a worker at 0.60 or more (`duplicate_identity_threshold`, unchanged, PROVISIONAL, not tuned on real workers). A person answers "same" (photos go to the existing worker) or "different" (saved, and noted in the photo tags as `confirmed_different_from`). Switched-off workers are recognised too.
+- Workers page: possible duplicates and Merge (photos, scans and attendance move; first in = earliest, last seen = latest; the other record is removed).
+- Delete, with a question first: face scans, attendance rows, workers (with photos, scans and attendance), plate scans, pallet videos. Deleting a scan works that day's attendance out again. Deletes are permanent and leave one line (ids only) in the server log. Anyone with the access code can delete: there are no separate user rights yet.
+- Clicking a scan, plate or the photo count opens the full photos.
+- Times: SQLite returned UTC without a marker, so pages showed UTC as local time. The API now marks UTC and the page shows Africa/Harare, with dates.
+- Tests: 117 passed; clicked through in a browser on a throwaway copy with sample data. NOT YET on the live site.

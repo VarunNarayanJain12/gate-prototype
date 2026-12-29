@@ -133,7 +133,7 @@ class FaceEmbedding(Base):
 
 
 class FaceEvent(Base):
-    """Append-only log of every face scan attempt."""
+    """Log of every face scan attempt. Rows leave only when a person deletes them."""
 
     __tablename__ = "face_event"
     __table_args__ = (
@@ -221,7 +221,7 @@ class ApprovedPlateAudit(Base):
 
 
 class PlateEvent(Base):
-    """Append-only log of every plate scan attempt."""
+    """Log of every plate scan attempt. Rows leave only when a person deletes them."""
 
     __tablename__ = "plate_event"
     __table_args__ = (

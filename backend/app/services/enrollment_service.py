@@ -8,7 +8,7 @@ import numpy as np
 from sqlalchemy.orm import Session
 
 from app.core.face.pipeline import FacePipeline
-from app.db.models import FaceEmbedding, FacePhoto, vector_to_blob
+from app.db.models import FaceEmbedding, FacePhoto, Worker, vector_to_blob
 from app.db.repositories import faces as faces_repo
 from app.services.storage import Storage, sha256_of
 from app.settings import FacePolicy
@@ -29,6 +29,13 @@ class EnrollmentResult:
     warnings: list[str]
 
 
+class SamePersonError(Exception):
+    def __init__(self, matches: list[dict]):
+        m = matches[0]
+        super().__init__(f"This face is already enrolled as {m['full_name']} ({m['employee_code']}).")
+        self.matches = matches
+
+
 class EnrollmentService:
     def __init__(self, pipeline: FacePipeline, storage: Storage, policy: FacePolicy):
         self.pipeline = pipeline
@@ -36,15 +43,28 @@ class EnrollmentService:
         self.policy = policy
 
     def add_photos(self, s: Session, worker_id: int, files: list[tuple[str, bytes]],
-                   tags: dict | None = None) -> EnrollmentResult:
+                   tags: dict | None = None, different_person: bool = False) -> EnrollmentResult:
+        """Raises SamePersonError, saving nothing, when the photos show somebody who is already enrolled.
+        different_person=True means a person looked and said they are not the same (twins, relatives)."""
         outcomes: list[PhotoOutcome] = []
         warnings: list[str] = []
         max_bytes = self.policy.enrollment.max_upload_mb * 1024 * 1024
         primary = self.pipeline.embedders[0]
 
+        checked, seen = [], set()
         for filename, data in files:
             digest = sha256_of(data)
-            reason, detail = self._check(s, worker_id, data, digest, max_bytes)
+            reason, detail = ("duplicate_photo", None) if digest in seen else self._check(s, worker_id, data, digest, max_bytes)
+            if reason is None:
+                seen.add(digest)
+            checked.append((filename, data, digest, reason, detail))
+        matches = self._same_person(s, worker_id, [d["result"] for *_, reason, d in checked if reason is None])
+        if matches and not different_person:
+            raise SamePersonError(matches)
+        if matches:   # keep a record of the decision with the photos
+            tags = {**(tags or {}), "confirmed_different_from": [m["worker_id"] for m in matches]}
+
+        for filename, data, digest, reason, detail in checked:
             quality = detail["quality"] if detail else {}
             if reason is not None:
                 outcomes.append(self._reject(s, worker_id, filename, data, digest, reason, quality, tags))
@@ -89,6 +109,27 @@ class EnrollmentService:
         return EnrollmentResult(outcomes, warnings)
 
     # --- helpers -------------------------------------------------------------------------
+
+    def _same_person(self, s: Session, worker_id: int, results: list) -> list[dict]:
+        """Other workers that at least two of these photos look like (or the only photo, if there is one)."""
+        primary = self.pipeline.embedders[0]
+        hits: dict[int, list[float]] = {}
+        own = 0.0
+        vectors = [(e.model_name, e.model_version, e.vector) for r in results for e in r.embeddings if e.model_name == primary.name]
+        for name, version, vector in vectors:
+            for other, score in faces_repo.best_match_per_worker(s, name, version, vector).items():
+                if other == worker_id:
+                    own = max(own, score)
+                elif score >= self.policy.enrollment.duplicate_identity_threshold:
+                    hits.setdefault(other, []).append(score)
+        found = []
+        for other, scores in sorted(hits.items(), key=lambda kv: -max(kv[1])):
+            # more photos for a worker they already match at least as well: that is not a new enrolment
+            if len(scores) >= min(2, len(vectors)) and own < max(scores):
+                w = s.get(Worker, other)
+                found.append({"worker_id": w.id, "employee_code": w.employee_code, "full_name": w.full_name,
+                              "status": w.status, "similarity": round(max(scores), 2), "photos": len(scores)})
+        return found
 
     def _check(self, s: Session, worker_id: int, data: bytes, digest: str, max_bytes: int):
         """Returns (reject_reason | None, {"result", "quality"} | None)."""

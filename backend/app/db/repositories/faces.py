@@ -40,3 +40,14 @@ def other_workers_best_match(s: Session, model_name: str, model_version: str, ve
     scores = mat @ vector
     i = int(np.argmax(scores))
     return rows[i].worker_id, float(scores[i])
+
+
+def best_match_per_worker(s: Session, model_name: str, model_version: str, vector: np.ndarray) -> dict[int, float]:
+    """worker_id -> highest similarity, for every worker with photos, switched-off workers included."""
+    best: dict[int, float] = {}
+    for wid, blob in s.execute(select(FaceEmbedding.worker_id, FaceEmbedding.vector).where(
+            FaceEmbedding.model_name == model_name, FaceEmbedding.model_version == model_version,
+            FaceEmbedding.is_active.is_(True))):
+        score = float(np.frombuffer(blob, dtype="<f4") @ vector)
+        best[wid] = max(score, best.get(wid, -1.0))
+    return best

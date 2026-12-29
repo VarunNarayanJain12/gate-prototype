@@ -232,3 +232,16 @@ def test_viewers_never_receive_model_names_or_costs(client, monkeypatch):
     for r in (shown, client.get(API + "/videos"), client.post(API + "/videos/clip_1/count")):
         assert r.status_code == 200 and not any(x in r.text for x in ("secretmodel", "cheaper", "cost", "usage", "0.0021"))
     assert client.get(API + "/compare").status_code == 404
+
+
+def test_deleting_a_video_removes_everything_made_from_it(client):
+    run = {"total": 10, "layers": [[6, 4]], "cost": 0.002, "seconds": 3, "usage": {}, "result": answer()}
+    write_json(client.root / "compare.json", {"spent": 0.5, "runs": {"m/clip_1": run, "m/other": run}})
+    write_json(client.root / "results" / "clip_1.json", {"model": "m", "result": answer()})
+    write_json(client.root / "frames" / "clip_1" / "frames.json", [])
+    write_json(client.root / "truth.json", {"clip_1": 3, "other": 4})
+    assert client.delete(API + "/videos/clip_1").status_code == 204
+    assert client.get(API + "/videos").json()["videos"] == []
+    left = {p.relative_to(client.root).as_posix() for p in client.root.rglob("*") if p.is_file()}
+    assert left == {"compare.json", "truth.json"} and "clip_1" not in (client.root / "compare.json").read_text() + (client.root / "truth.json").read_text()
+    assert client.delete(API + "/videos/clip_1").status_code == 404

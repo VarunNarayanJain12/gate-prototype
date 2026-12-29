@@ -49,5 +49,6 @@ class PhotoResultOut(BaseModel):
 
 
 class EnrollmentOut(BaseModel):
+    worker_id: int
     results: list[PhotoResultOut]
     warnings: list[str]

@@ -51,7 +51,7 @@ def _variants(img):
 def _enroll(client, code, name, images):
     wid = client.post("/api/v1/workers", json={"employee_code": code, "full_name": name}).json()["id"]
     files = [("files", (f"{i}.jpg", _jpg(im), "image/jpeg")) for i, im in enumerate(images)]
-    r = client.post(f"/api/v1/workers/{wid}/photos", files=files)
+    r = client.post(f"/api/v1/workers/{wid}/photos", files=files, data={"different_person": "true"})   # lets tests make twins
     assert all(x["status"] == "accepted" for x in r.json()["results"]), r.json()
     return wid
 

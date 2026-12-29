@@ -1,9 +1,11 @@
 """Request and response shapes for the face scan, events and attendance API."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 
 from pydantic import BaseModel
+
+from app.schemas.common import UtcTime
 
 
 class CandidateOut(BaseModel):
@@ -24,14 +26,14 @@ class ScanOut(BaseModel):
     quality: dict
     candidates: list[dict]
     snapshot_url: str | None
-    timestamp: datetime | None
+    timestamp: UtcTime | None
     embedder: str | None
     dry_run: bool
 
 
 class EventOut(BaseModel):
     id: str
-    occurred_at: datetime
+    occurred_at: UtcTime
     outcome: str
     worker_id: int | None
     worker_name: str | None
@@ -65,8 +67,8 @@ class AttendanceRow(BaseModel):
     employee_code: str
     full_name: str
     work_date: date
-    first_in: datetime
-    last_seen: datetime
+    first_in: UtcTime
+    last_seen: UtcTime
 
 
 class AttendanceOut(BaseModel):

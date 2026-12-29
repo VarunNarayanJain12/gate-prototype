@@ -42,6 +42,11 @@ def upload_video(request: Request, file: UploadFile):
     return {"id": _svc(request).save_upload(file.filename or "", file.file)}
 
 
+@router.delete("/videos/{vid}", status_code=204)
+def delete_video(request: Request, vid: str):
+    _svc(request).delete(vid)
+
+
 @router.get("/videos/{vid}/results")
 def results(request: Request, vid: str):
     records = _svc(request).records(vid)

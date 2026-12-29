@@ -1,5 +1,6 @@
 """Enrollment API end to end with the real models and a temp database."""
 import json
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import cv2
@@ -96,12 +97,91 @@ def test_rejections_have_clear_reasons(client, lena):
     assert got["ok_again.jpg"]["reject_reason"] == "duplicate_photo"
 
 
-def test_duplicate_identity_warning_across_workers(client, lena):
-    first = _worker(client, "E1", "Original")
-    _upload(client, first, [("a.jpg", _jpg(lena))])
-    second = _worker(client, "E2", "Same face again")
-    r = _upload(client, second, [("b.jpg", _jpg(cv2.convertScaleAbs(lena, alpha=1, beta=20)))])
-    assert any(f"worker id {first}" in w and "possible duplicate" in w for w in r.json()["warnings"])
+def _enroll(client, code, name, images, **data):
+    return client.post("/api/v1/workers/enroll", data={"employee_code": code, "full_name": name, **data},
+                       files=[("files", (f"{i}.jpg", _jpg(im), "image/jpeg")) for i, im in enumerate(images)])
+
+
+def _shades(img, *betas):
+    return [cv2.convertScaleAbs(img, alpha=1, beta=b) for b in betas]
+
+
+def test_same_person_is_stopped_before_anything_is_saved(client, lena):
+    first = _enroll(client, "V001", "Original", _shades(lena, 0, 10)).json()["worker_id"]
+    r = _enroll(client, "V002", "Same face again", _shades(lena, 20, 30))
+    err = r.json()["error"]
+    assert r.status_code == 409 and err["code"] == "same_person" and "Original (V001)" in err["message"]
+    assert err["matches"][0]["worker_id"] == first and err["matches"][0]["photos"] == 2
+    assert client.get("/api/v1/workers").json()["total"] == 1
+    assert len(list((client.data_dir / "photos").rglob("*.jpg"))) == 2
+    # a switched-off worker is still recognised
+    client.delete(f"/api/v1/workers/{first}")
+    r = _enroll(client, "V002", "Same face again", _shades(lena, 20, 30))
+    assert r.status_code == 409 and r.json()["error"]["matches"][0]["status"] == "inactive"
+
+
+def test_more_photos_for_the_same_worker_are_fine(client, lena):
+    wid = _enroll(client, "V001", "Original", _shades(lena, 0, 10)).json()["worker_id"]
+    assert _upload(client, wid, [("n.jpg", _jpg(_shades(lena, 25)[0]))]).status_code == 200
+    again = _enroll(client, "V001", "Original", _shades(lena, 30))
+    assert again.status_code == 200 and again.json()["worker_id"] == wid
+    assert client.get("/api/v1/workers").json()["items"][0]["accepted_count"] == 4
+
+
+def test_a_person_can_say_they_are_different(client, lena):
+    a = _enroll(client, "T1", "Twin A", _shades(lena, 0, 10)).json()["worker_id"]
+    r = _enroll(client, "T2", "Twin B", _shades(lena, 20, 30), different_person="true")
+    assert r.status_code == 200 and any("possible duplicate" in w for w in r.json()["warnings"])
+    photos = client.get(f"/api/v1/workers/{r.json()['worker_id']}/photos").json()
+    assert photos[0]["tags"] == {"confirmed_different_from": [a]}
+    assert client.get("/api/v1/workers/duplicates").json()["items"] == []   # already answered
+
+
+def test_different_people_are_not_stopped(client, lena):
+    other = cv2.resize(cv2.imread(str(FIX / "messi5.jpg")), None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+    assert _enroll(client, "A", "Lena", _shades(lena, 0, 10)).status_code == 200
+    r = _enroll(client, "B", "Someone else", _shades(other, 0, 10))
+    assert r.status_code == 200 and {x["status"] for x in r.json()["results"]} == {"accepted"}
+
+
+def test_merge_moves_everything_to_the_worker_that_is_kept(client, lena):
+    from app.db.models import AttendanceDay, FaceEvent
+    a = _enroll(client, "V001", "Keep", _shades(lena, 0, 10)).json()["worker_id"]
+    b = _worker(client, "V002", "Copy")
+    _upload_different = client.post(f"/api/v1/workers/{b}/photos", data={"different_person": "true"},
+                                    files=[("files", (f"{i}.jpg", _jpg(im), "image/jpeg")) for i, im in enumerate(_shades(lena, 20, 30))])
+    assert _upload_different.status_code == 200
+    with client.app.state.session_factory() as s:   # two scans on one day, the copy's first; and one more day for the copy
+        def ev(i, w, day, hour):
+            t = datetime(2026, 12, day, hour, tzinfo=timezone.utc)
+            s.add(FaceEvent(id=i, outcome="PASS", worker_id=w, occurred_at=t)); s.flush()
+            return t
+        t1, t2, t3 = ev("e1", b, 1, 6), ev("e2", a, 1, 8), ev("e3", b, 2, 7)
+        s.add_all([AttendanceDay(worker_id=b, work_date=date(2026, 12, 1), first_in=t1, last_seen=t1, first_event_id="e1"),
+                   AttendanceDay(worker_id=a, work_date=date(2026, 12, 1), first_in=t2, last_seen=t2, first_event_id="e2"),
+                   AttendanceDay(worker_id=b, work_date=date(2026, 12, 2), first_in=t3, last_seen=t3, first_event_id="e3")])
+        s.commit()
+    r = client.post(f"/api/v1/workers/{a}/merge", json={"from_worker_id": b})
+    assert r.status_code == 200 and r.json()["accepted_count"] == 4
+    assert [w["employee_code"] for w in client.get("/api/v1/workers").json()["items"]] == ["V001"]
+    day = client.get("/api/v1/attendance", params={"date": "2026-12-01"}).json()["items"]
+    assert len(day) == 1 and day[0]["first_in"] == "2026-12-01T06:00:00Z" and day[0]["last_seen"] == "2026-12-01T08:00:00Z"
+    assert client.get("/api/v1/attendance", params={"date": "2026-12-02"}).json()["items"][0]["worker_id"] == a
+    assert {e["worker_id"] for e in client.get("/api/v1/face/events").json()["items"]} == {a}
+    scan = client.post("/api/v1/face/scan", files={"image": ("s.jpg", _jpg(lena), "image/jpeg")}).json()
+    assert scan["outcome"] == "PASS" and scan["worker"]["id"] == a   # no longer "two workers look alike"
+    assert client.post(f"/api/v1/workers/{a}/merge", json={"from_worker_id": a}).status_code == 422
+    assert client.post(f"/api/v1/workers/{a}/merge", json={"from_worker_id": 999}).status_code == 404
+
+
+def test_duplicates_already_saved_are_listed(client, lena):
+    a, b = _worker(client, "V001", "One"), _worker(client, "V002", "Two")
+    _upload(client, a, [("a.jpg", _jpg(lena)), ("a2.jpg", _jpg(_shades(lena, 10)[0]))])
+    client.app.state.enrollment_service.policy.enrollment.duplicate_identity_threshold = 2   # as if the check had missed it
+    _upload(client, b, [("b.jpg", _jpg(_shades(lena, 20)[0])), ("b2.jpg", _jpg(_shades(lena, 30)[0]))])
+    client.app.state.enrollment_service.policy.enrollment.duplicate_identity_threshold = 0.6
+    items = client.get("/api/v1/workers/duplicates").json()["items"]
+    assert len(items) == 1 and [w["employee_code"] for w in items[0]["workers"]] == ["V001", "V002"]
 
 
 def test_worker_errors_and_listing(client):

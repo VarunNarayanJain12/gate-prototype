@@ -31,7 +31,7 @@ window.Pallets = (() => {
 
   function buttons() {
     const v = items.find(x => x.id === current);
-    $('plGo').hidden = !v; $('plGo').disabled = !!counting; $('plGo').textContent = counting ? 'Counting…' : v && v.done ? 'Count again' : 'Count this pallet';
+    $('plGo').hidden = $('plDel').hidden = !v; $('plDel').disabled = !!counting; $('plGo').disabled = !!counting; $('plGo').textContent = counting ? 'Counting…' : v && v.done ? 'Count again' : 'Count this pallet';
   }
 
   async function open(id, model) {
@@ -64,7 +64,7 @@ window.Pallets = (() => {
 
   function show(r) {
     const a = r.result, v = items.find(x => x.id === r.video_id) || {}, total = totalOf(r), out = [];
-    $('plMeta').textContent = [r.model, r.model && costOf(r), `counted in ${r.seconds} s`, r.analysed_at && r.analysed_at.replace('T', ' ')].filter(Boolean).join(' · ');
+    $('plMeta').textContent = [r.model, r.model && costOf(r), `counted in ${r.seconds} s`, r.analysed_at && (/[Z+]/.test(r.analysed_at) ? dhms(r.analysed_at) : r.analysed_at.replace('T', ' '))].filter(Boolean).join(' · ');
     $('plPhotos').hidden = false; const stamp = encodeURIComponent(r.analysed_at || '');
     $('plStrip').replaceChildren(...r.frames.map((f, i) => { const src = api(`/pallets/videos/${r.video_id}/photos/${i + 1}?t=${stamp}`);
       return mk('a', { href: src, target: '_blank', rel: 'noopener' }, mk('img', { src, alt: `Photo ${i + 1} at ${f.second} seconds`, loading: 'lazy' }), mk('span', { textContent: f.second + ' s' })); }));
@@ -90,6 +90,12 @@ window.Pallets = (() => {
     try { const r = await call(`/videos/${id}/count`, { method: 'POST' }); await refresh(); if (current === id) { counting = null; await open(id, r.model); } }
     catch (e) { if (current === id) say(e.message, 'err'); }
     finally { counting = null; buttons(); }
+  };
+  $('plDel').onclick = async () => {
+    const id = current, v = items.find(x => x.id === id); if (!confirm(`Delete ${v.name} with its photos and results? This cannot be undone.`)) return;
+    $('plVideo').removeAttribute('src'); $('plVideo').load();   // let go of the file first
+    try { await call('/videos/' + id, { method: 'DELETE' }); current = null; $('plName').textContent = 'Choose a video'; $('plMeta').textContent = ''; $('plMedia').hidden = true; $('plOut').replaceChildren(); buttons(); await refresh(); say(v.name + ' was deleted.'); }
+    catch (e) { say(e.message, 'err'); }
   };
   $('plUpload').onclick = () => $('plFile').click();
   $('plFile').onchange = async () => {

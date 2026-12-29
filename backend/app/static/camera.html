@@ -140,6 +140,14 @@
   td { padding:8px; border-bottom:2px dashed var(--line); vertical-align:middle; } tr:last-child td { border-bottom:0; }
   .empty { color:var(--mute); padding:var(--s3) 0; } .warn { color:#a4531a; font-weight:500; }
   .snap { width:56px; height:42px; object-fit:cover; border:2px solid var(--ink); border-radius:6px; background:var(--paper); display:block; }
+  .zoom { padding:0; border:0; background:none; cursor:zoom-in; display:block; } .zoom:hover .snap { border-color:var(--orange); }
+  .linkbtn { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+  dialog { border:3px solid var(--ink); border-radius:12px; box-shadow:5px 5px 0 var(--ink); background:var(--paper); color:var(--ink); padding:var(--s3); max-width:min(1100px,94vw); max-height:94vh; overflow:auto; }
+  dialog::backdrop { background:#1d1212b3; } dialog .bar { margin:calc(var(--s3) * -1) calc(var(--s3) * -1) var(--s3); background:var(--peach); }
+  #viewPics { display:flex; flex-wrap:wrap; gap:var(--s3); justify-content:center; align-items:center; } #viewPics img { max-width:100%; max-height:72vh; border:2px solid var(--ink); border-radius:8px; display:block; }
+  #viewPics.many img { height:200px; } #askBox { max-width:520px; } #askBox p { margin-bottom:var(--s3); }
+  select { width:100%; padding:9px 11px; font:inherit; color:var(--ink); background:var(--paper); border:3px solid var(--ink); border-radius:8px; }
+  .mergeform { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:var(--s2); align-items:end; } @media (max-width:700px) { .mergeform { grid-template-columns:1fr; } }
 
   /* ---------- plates ---------- */
   nav .grp { font:700 11px/1 var(--pixel); color:#1d4b47; padding:var(--s2) var(--s3) 0; }
@@ -228,7 +236,7 @@
               <video autoplay playsinline muted data-cam></video>
               <div class="hud" id="hud" data-state="idle" hidden><span class="k k1"></span><span class="k k2"></span><span class="k k3"></span><span class="k k4"></span><span class="ring"></span><span class="line"></span><div class="who" id="who">looking for a face</div></div>
               <div class="rec" data-rec><span class="r"></span><span data-rec-text>camera off</span></div>
-              <div class="off" data-off><p>Allow the camera to scan. Nothing leaves this PC.</p><button class="btn primary" data-start>Start camera</button><p class="err" data-camhelp></p></div>
+              <div class="off" data-off><p>Allow the camera to scan. Photos go only to this system's own server.</p><button class="btn primary" data-start>Start camera</button><p class="err" data-camhelp></p></div>
             </div>
             <div class="deck">
               <span class="time"><span class="r"></span><span data-timer>00:00:00</span></span>
@@ -267,7 +275,7 @@
             <div class="stage">
               <video autoplay playsinline muted data-cam></video>
               <div class="rec" data-rec><span class="r"></span><span data-rec-text>camera off</span></div>
-              <div class="off" data-off><p>Allow the camera to take enrollment photos. Nothing leaves this PC.</p><button class="btn primary" data-start>Start camera</button><p class="err" data-camhelp></p></div>
+              <div class="off" data-off><p>Allow the camera to take enrollment photos. They go only to this system's own server.</p><button class="btn primary" data-start>Start camera</button><p class="err" data-camhelp></p></div>
             </div>
             <div class="deck">
               <span class="time"><span class="r"></span><span data-timer>00:00:00</span></span><span class="mid" id="coach">start the camera</span>
@@ -298,7 +306,7 @@
 
     <!-- ATTENDANCE -->
     <section class="view" id="v-attendance">
-      <div class="head"><div><h1>Attendance</h1><p>Workers marked present. First in is the first PASS or confirmed review of the day.</p></div>
+      <div class="head"><div><h1>Attendance</h1><p>Workers marked present. First in is the first PASS or confirmed review of the day. Times are Zimbabwe time.</p></div>
         <div><label for="day">Day</label><input type="date" id="day"></div></div>
       <div class="win"><div class="bar"><h2>Present</h2><span class="tag" id="tAtt">0</span></div><div class="body tablewrap"><table id="attendance"></table></div></div>
     </section>
@@ -308,6 +316,11 @@
       <div class="head"><div><h1>Workers</h1><p>Everyone enrolled. Workers with fewer than 5 photos are marked, because they are matched less reliably.</p></div>
         <button class="btn primary" onclick="location.hash='#enroll'">Enroll a worker</button></div>
       <div class="win"><div class="bar"><h2>Enrolled</h2><span class="tag" id="tWork">0</span></div><div class="body tablewrap"><table id="workers"></table></div></div>
+      <div class="win"><div class="bar"><h2>Possible duplicates</h2><span class="tag" id="tDup">0</span></div><div class="body stack">
+        <p class="note">Workers whose photos look like the same person. Merging moves the photos, scans and attendance to the worker you keep, and removes the other. It cannot be undone.</p>
+        <div class="tablewrap"><table id="dups"></table></div>
+        <div class="mergeform"><div><label for="mKeep">Keep</label><select id="mKeep"></select></div><div><label for="mGone">Merge into it, then remove</label><select id="mGone"></select></div><button class="btn" id="mGo">Merge</button></div>
+        <div class="msg" id="mMsg" role="status"></div></div></div>
     </section>
 
     <!-- EVENTS -->
@@ -391,7 +404,7 @@
       <div class="pgrid">
         <div class="win"><div class="bar"><h2>Videos</h2><span class="tag" id="tPallets">0</span></div><div class="vlist" id="plList"></div></div>
         <div>
-          <div class="win"><div class="bar"><h2 id="plName">Choose a video</h2><button class="btn sm primary" id="plGo" hidden>Count this pallet</button></div>
+          <div class="win"><div class="bar"><h2 id="plName">Choose a video</h2><button class="btn sm" id="plDel" hidden>Delete</button><button class="btn sm primary" id="plGo" hidden>Count this pallet</button></div>
             <div class="body"><p class="note" id="plMeta" style="margin-bottom:var(--s2)"></p>
               <div class="pmedia" id="plMedia" hidden><video id="plVideo" controls muted playsinline></video><div id="plPhotos" hidden><p class="note">Photos the AI looked at</p><div class="strip" id="plStrip"></div></div></div></div></div>
           <div id="plOut" style="margin-top:var(--s4)"></div>
@@ -406,6 +419,9 @@
     </section>
   </main>
 </div>
+<dialog id="viewer" aria-labelledby="viewTitle"><div class="bar"><h2 id="viewTitle">Photo</h2><button class="btn sm" id="viewClose">Close</button></div><div id="viewPics"></div></dialog>
+<dialog id="askBox" aria-labelledby="askTitle"><div class="bar"><h2 id="askTitle">Already enrolled</h2></div><p id="askText"></p>
+  <div class="row"><button class="btn primary" id="askSame">Same person: add photos to them</button><button class="btn" id="askOther">Different person: save as new</button><button class="btn" id="askCancel">Cancel</button></div></dialog>
 
 <script>
 const $ = id => document.getElementById(id), $$ = s => [...document.querySelectorAll(s)];
@@ -420,9 +436,19 @@ const clear = e => { while (e.firstChild) e.removeChild(e.firstChild); };
 const el = (t, text, cls) => { const e = document.createElement(t); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 const f2 = v => (v === null || v === undefined) ? '-' : Number(v).toFixed(2);
 const pad = n => String(n).padStart(2, '0');
-const hm = s => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const hms = s => new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+let TZ = 'Africa/Harare';   // the gate's time zone (from the server), whatever the viewer's own clock says
+const inTz = (s, o) => new Date(s).toLocaleString([], { timeZone: TZ, ...o });
+const hm = s => inTz(s, { hour: '2-digit', minute: '2-digit' });
+const hms = s => inTz(s, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const dhms = s => inTz(s, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+/* photo viewer: any number of pictures, opened by clicking a small one */
+function viewPhotos(title, urls) { $('viewTitle').textContent = title; clear($('viewPics')); $('viewPics').className = urls.length > 2 ? 'many' : '';
+  urls.forEach(u => { const i = el('img'); i.src = u; i.alt = title; i.onerror = () => i.replaceWith(el('p', 'This photo could not be opened.', 'note')); $('viewPics').appendChild(i); }); $('viewer').showModal(); }
+$('viewClose').onclick = () => $('viewer').close(); $('viewer').onclick = e => { if (e.target === $('viewer')) $('viewer').close(); };
+/* a delete button that asks first */
+function delCell(what, path, after) { const td = el('td'), b = el('button', 'Delete', 'btn sm'); b.onclick = async () => { if (!confirm('Delete ' + what + '? This cannot be undone.')) return; b.disabled = true;
+    const r = await fetch(api(path), { method: 'DELETE' }); if (!r.ok) alert(errText(await r.json().catch(() => ({ error: { message: 'Could not delete.' } })))); after(); refreshCounts(); }; td.appendChild(b); return td; }
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
 
 /* ---------- navigation ---------- */
 const VIEWS = ['scan', 'enroll', 'review', 'attendance', 'workers', 'events', 'pscan', 'plist', 'pevents', 'pallets', 'pcompare'];
@@ -438,11 +464,12 @@ function route() {
 window.addEventListener('hashchange', route);
 
 /* ---------- status ---------- */
-const tickClock = () => { $('clock').textContent = new Date().toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+const tickClock = () => { $('clock').textContent = inTz(new Date(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }); };
 tickClock(); setInterval(tickClock, 15000);
 fetch('/health').then(r => r.json()).then(h => {
   const ok = h.status === 'ok'; $('healthDot').className = 'dot ' + (ok ? 'ok' : 'bad'); $('healthText').textContent = ok ? 'system ready' : 'server problem';
   $('models').textContent = 'primary ' + h.models[0] + (h.models[1] ? ', fallback ' + h.models[1] : '');
+  if (h.timezone && h.timezone !== TZ) { TZ = h.timezone; tickClock(); route(); }
   if (h.pallets) { $('navPallets').hidden = false; const sc = el('script'); sc.src = '/pallets.js'; sc.onload = route; document.body.appendChild(sc); }
 }).catch(() => { $('healthDot').className = 'dot bad'; $('healthText').textContent = 'server not reachable'; });
 
@@ -492,20 +519,33 @@ function refreshCoach() {
 $('capture').onclick = async () => { const blob = await frameBlob(); if (!blob) return; shots.push({ blob, url: URL.createObjectURL(blob) }); renderSlots(); };
 $('clearShots').onclick = () => { shots.forEach(s => URL.revokeObjectURL(s.url)); shots = []; renderSlots(); $('enrollmsg').textContent = ''; };
 const REJECT = { no_face_found: 'no face found', face_too_small: 'face too small, move closer', not_an_image: 'not an image', duplicate_photo: 'same as a photo already saved', file_too_large: 'file too large', low_quality: 'not clear enough' };
+function askSamePerson(m) {
+  $('askText').textContent = 'This face looks like ' + m.full_name + ' (' + m.employee_code + '), who is already enrolled' + (m.status !== 'active' ? ' but switched off' : '') + '. Similarity ' + f2(m.similarity) + ' in ' + m.photos + ' photo' + (m.photos > 1 ? 's' : '') + '. Is it the same person?';
+  return new Promise(done => { const box = $('askBox'); let answer = null; box.onclose = () => done(answer); $('askSame').onclick = () => { answer = 'same'; box.close(); }; $('askOther').onclick = () => { answer = 'different'; box.close(); }; $('askCancel').onclick = () => box.close(); box.showModal(); });
+}
 $('save').onclick = async () => {
   const code = $('code').value.trim(), name = $('name').value.trim(), msg = $('enrollmsg'); msg.className = 'msg';
   if (!code || !name) { msg.className = 'msg err'; msg.textContent = 'Enter an employee code and a full name first.'; return; }
   $('save').disabled = true;
   try {
-    let r = await fetch(api('/workers'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ employee_code: code, full_name: name }) });
-    let w = await r.json(), note = '';
-    if (r.status === 409) { const l = await jget('/workers?query=' + encodeURIComponent(code)); w = l.items.find(x => x.employee_code === code); note = code + ' already exists, adding photos to them.\n'; }
-    else if (!r.ok) throw new Error(errText(w));
-    const fd = new FormData(); shots.forEach((s, i) => fd.append('files', s.blob, 'shot' + (i + 1) + '.jpg'));
-    r = await fetch(api('/workers/' + w.id + '/photos'), { method: 'POST', body: fd }); const out = await r.json(); if (!r.ok) throw new Error(errText(out));
+    const photos = () => { const fd = new FormData(); shots.forEach((s, i) => fd.append('files', s.blob, 'shot' + (i + 1) + '.jpg')); return fd; };
+    const l = await jget('/workers?size=200&query=' + encodeURIComponent(code)), known = l.items.find(x => x.employee_code === code);
+    let note = known ? code + ' already exists (' + known.full_name + '), adding photos to them.\n' : '', who = known ? known.full_name : name;
+    const send = different => { const fd = photos(); fd.append('employee_code', code); fd.append('full_name', name); fd.append('different_person', different); return fetch(api('/workers/enroll'), { method: 'POST', body: fd }); };
+    msg.textContent = 'Checking the photos...';
+    let r = await send(false), out = await r.json();
+    if (r.status === 409 && out.error.code === 'same_person') {
+      const m = out.error.matches[0], choice = await askSamePerson(m);
+      if (!choice) { msg.textContent = 'Nothing was saved.'; $('save').disabled = false; return; }
+      if (choice === 'same') { r = await fetch(api('/workers/' + m.worker_id + '/photos'), { method: 'POST', body: photos() }); note = 'No new worker was made.\n'; who = m.full_name + ' (' + m.employee_code + ')';
+        if (r.ok && m.status !== 'active') await fetch(api('/workers/' + m.worker_id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'active' }) }); }
+      else r = await send(true);
+      out = await r.json();
+    }
+    if (!r.ok) throw new Error(errText(out));
     const good = out.results.filter(x => x.status === 'accepted').length;
     const bad = out.results.filter(x => x.status !== 'accepted').map(x => x.filename + ': ' + (REJECT[x.reject_reason] || x.reject_reason || x.status));
-    msg.textContent = note + 'Saved ' + good + ' of ' + out.results.length + ' photos for ' + name + '.' + (bad.length ? '\nNot used:\n' + bad.join('\n') : '') + (out.warnings.length ? '\nHeads up:\n' + out.warnings.join('\n') : '');
+    msg.textContent = note + 'Saved ' + good + ' of ' + out.results.length + ' photos for ' + who + '.' + (bad.length ? '\nNot used:\n' + bad.join('\n') : '') + (out.warnings.length ? '\nHeads up:\n' + out.warnings.join('\n') : '');
     shots.forEach(s => URL.revokeObjectURL(s.url)); shots = []; renderSlots(); refreshCounts();
   } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; $('save').disabled = false; }
 };
@@ -549,7 +589,7 @@ $('auto').onclick = () => { if (autoTimer) return stopAuto(); autoTimer = setInt
 function head(t, cols) { clear(t); const tr = el('tr'); cols.forEach(c => tr.appendChild(el('th', c))); const th = el('thead'); th.appendChild(tr); t.appendChild(th); return t.appendChild(el('tbody')); }
 function empty(t, cols, text) { const b = head(t, cols); const tr = el('tr'), td = el('td', text, 'empty'); td.colSpan = cols.length; tr.appendChild(td); b.appendChild(tr); }
 const pill = o => { const p = el('span', o, 'pill'); p.dataset.o = o; return p; };
-function snapCell(url) { const td = el('td'); if (url) { const i = el('img', undefined, 'snap'); i.src = url; i.alt = 'scan snapshot'; i.loading = 'lazy'; td.appendChild(i); } return td; }
+function snapCell(url, title = 'Scan photo', full = [url]) { const td = el('td'); if (url) { const i = el('img', undefined, 'snap'), z = el('button', undefined, 'zoom'); i.src = url; i.alt = 'Open the photo'; i.loading = 'lazy'; z.appendChild(i); z.onclick = () => viewPhotos(title, full.filter(Boolean)); td.appendChild(z); } return td; }
 
 async function refreshCounts() {
   try {
@@ -563,28 +603,47 @@ async function refreshQueue() {
   const j = await jget('/face/events?review_status=pending&size=50'), t = $('queue'); $('tReview').textContent = j.total; const cols = ['Scan', 'Time', 'Likely worker', 'Score', 'Why', 'Decision'];
   if (!j.items.length) return empty(t, cols, 'Nothing waiting. New uncertain scans will appear here.');
   const b = head(t, cols);
-  j.items.forEach(ev => { const tr = el('tr'); tr.appendChild(snapCell(ev.snapshot_url)); tr.appendChild(el('td', hms(ev.occurred_at))); tr.appendChild(el('td', ev.worker_name || 'Unknown'));
+  j.items.forEach(ev => { const tr = el('tr'); tr.appendChild(snapCell(ev.snapshot_url, (ev.worker_name || 'Unknown') + ' · ' + dhms(ev.occurred_at))); tr.appendChild(el('td', dhms(ev.occurred_at))); tr.appendChild(el('td', ev.worker_name || 'Unknown'));
     tr.appendChild(el('td', f2(ev.score))); tr.appendChild(el('td', WHY[ev.reason_code] || ev.reason_code || ''));
     const td = el('td', undefined, 'row'); [['confirm', 'Confirm', 'primary'], ['reject', 'Reject', '']].forEach(([action, label, cls]) => { const bt = el('button', label, 'btn sm ' + cls);
       bt.onclick = async () => { bt.disabled = true; await fetch(api('/face/events/' + ev.id + '/review'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, worker_id: ev.worker_id, reviewer: 'camera-page' }) }); refreshQueue(); refreshCounts(); }; td.appendChild(bt); });
     tr.appendChild(td); b.appendChild(tr); });
 }
 async function refreshAttendance() {
-  const day = $('day').value || today(), j = await jget('/attendance?date=' + day), t = $('attendance'); $('tAtt').textContent = j.total; const cols = ['Worker', 'Code', 'First in', 'Last seen'];
+  const day = $('day').value || today(), j = await jget('/attendance?date=' + day), t = $('attendance'); $('tAtt').textContent = j.total; const cols = ['Worker', 'Code', 'First in', 'Last seen', ''];
   if (!j.items.length) return empty(t, cols, 'Nobody is marked present for this day yet.');
-  const b = head(t, cols); j.items.forEach(a => { const tr = el('tr'); [a.full_name, a.employee_code, hm(a.first_in), hm(a.last_seen)].forEach(x => tr.appendChild(el('td', x))); b.appendChild(tr); });
+  const b = head(t, cols); j.items.forEach(a => { const tr = el('tr'); [a.full_name, a.employee_code, hm(a.first_in), hm(a.last_seen)].forEach(x => tr.appendChild(el('td', x)));
+    tr.appendChild(delCell(a.full_name + ' from the attendance of ' + a.work_date, '/attendance/' + a.worker_id + '/' + a.work_date, refreshAttendance)); b.appendChild(tr); });
+}
+async function mergeWorkers(keep, gone) {
+  if (!confirm('Keep ' + keep.full_name + ' (' + keep.employee_code + ') and merge ' + gone.full_name + ' (' + gone.employee_code + ') into it? This cannot be undone.')) return;
+  const r = await fetch(api('/workers/' + keep.id + '/merge'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from_worker_id: gone.id }) }), j = await r.json();
+  $('mMsg').className = 'msg' + (r.ok ? '' : ' err'); $('mMsg').textContent = r.ok ? 'Merged. ' + j.full_name + ' now has ' + j.accepted_count + ' photos.' : errText(j); refreshWorkers(); refreshCounts();
+}
+async function refreshDuplicates(workers) {
+  [$('mKeep'), $('mGone')].forEach((sel, k) => { const was = sel.value; clear(sel); workers.forEach(w => { const o = el('option', w.full_name + ' (' + w.employee_code + ')'); o.value = w.id; sel.appendChild(o); });
+    if (workers.some(w => String(w.id) === was)) sel.value = was; else if (workers[k]) sel.value = workers[k].id; });
+  $('mGo').disabled = workers.length < 2;
+  $('mGo').onclick = () => { const [a, b] = [$('mKeep'), $('mGone')].map(x => workers.find(w => String(w.id) === x.value)); if (a.id === b.id) { $('mMsg').className = 'msg err'; $('mMsg').textContent = 'Choose two different workers.'; return; } mergeWorkers(a, b); };
+  const d = await jget('/workers/duplicates'), t = $('dups'), cols = ['Worker', 'Looks like', 'Similarity', '']; $('tDup').textContent = d.items.length;
+  if (!d.items.length) return empty(t, cols, 'No possible duplicates found.');
+  const b = head(t, cols); d.items.forEach(x => { const [p, q] = x.workers, tr = el('tr'), td = el('td', undefined, 'row');
+    [p, q].forEach(w => tr.appendChild(el('td', w.full_name + ' (' + w.employee_code + ')'))); tr.appendChild(el('td', f2(x.similarity)));
+    [[p, q], [q, p]].forEach(([keep, gone]) => { const bt = el('button', 'Keep ' + keep.employee_code, 'btn sm'); bt.onclick = () => mergeWorkers(keep, gone); td.appendChild(bt); }); tr.appendChild(td); b.appendChild(tr); });
 }
 async function refreshWorkers() {
-  const j = await jget('/workers?size=200'), t = $('workers'); $('tWork').textContent = j.total; const cols = ['Worker', 'Code', 'Photos', 'Status'];
+  const j = await jget('/workers?size=200'), t = $('workers'); $('tWork').textContent = j.total; const cols = ['Worker', 'Code', 'Photos', 'Status', '']; refreshDuplicates(j.items);
   if (!j.items.length) return empty(t, cols, 'No workers yet. Use Enroll to add the first one.');
   const b = head(t, cols); j.items.forEach(w => { const tr = el('tr'); tr.appendChild(el('td', w.full_name)); tr.appendChild(el('td', w.employee_code));
-    tr.appendChild(el('td', w.accepted_count + (w.accepted_count < NEED ? ' (add more)' : ''), w.accepted_count < NEED ? 'warn' : '')); tr.appendChild(el('td', w.status)); b.appendChild(tr); });
+    const ph = el('td', undefined, w.accepted_count < NEED ? 'warn' : ''), pb = el('button', w.accepted_count + (w.accepted_count < NEED ? ' (add more)' : ''), 'linkbtn'); pb.title = 'Open the photos';
+    pb.onclick = async () => viewPhotos(w.full_name + ' ' + w.employee_code, (await jget('/workers/' + w.id + '/photos')).map(x => x.url).filter(Boolean)); ph.appendChild(pb); tr.appendChild(ph); tr.appendChild(el('td', w.status));
+    tr.appendChild(delCell(w.full_name + ' (' + w.employee_code + ') with all their photos, scans and attendance', '/workers/' + w.id + '?permanent=true', refreshWorkers)); b.appendChild(tr); });
 }
 async function refreshEvents() {
-  const j = await jget('/face/events?size=50'), t = $('events'); $('tEv').textContent = j.total; const cols = ['Scan', 'Time', 'Result', 'Worker', 'Score', 'Reason'];
+  const j = await jget('/face/events?size=50'), t = $('events'); $('tEv').textContent = j.total; const cols = ['Scan', 'Time', 'Result', 'Worker', 'Score', 'Reason', ''];
   if (!j.items.length) return empty(t, cols, 'No scans logged yet.');
-  const b = head(t, cols); j.items.forEach(ev => { const tr = el('tr'); tr.appendChild(snapCell(ev.snapshot_url)); tr.appendChild(el('td', hms(ev.occurred_at)));
-    const r = el('td'); r.appendChild(pill(ev.outcome)); tr.appendChild(r); tr.appendChild(el('td', ev.worker_name || '-')); tr.appendChild(el('td', f2(ev.score))); tr.appendChild(el('td', WHY[ev.reason_code] || ev.reason_code || '')); b.appendChild(tr); });
+  const b = head(t, cols); j.items.forEach(ev => { const tr = el('tr'); tr.appendChild(snapCell(ev.snapshot_url, (ev.worker_name || 'Unknown') + ' · ' + dhms(ev.occurred_at))); tr.appendChild(el('td', dhms(ev.occurred_at)));
+    const r = el('td'); r.appendChild(pill(ev.outcome)); tr.appendChild(r); tr.appendChild(el('td', ev.worker_name || '-')); tr.appendChild(el('td', f2(ev.score))); tr.appendChild(el('td', WHY[ev.reason_code] || ev.reason_code || '')); tr.appendChild(delCell('this scan and its photo', '/face/events/' + ev.id, refreshEvents)); b.appendChild(tr); });
 }
 
 /* ---------- plates ---------- */
@@ -667,23 +726,23 @@ async function refreshPList() {
       await fetch(api('/plates/approved/' + p.id), { method: 'DELETE' }); refreshPList(); refreshCounts(); }; td.appendChild(bt); tr.appendChild(td); b.appendChild(tr); });
 }
 /* plate events */
-function cropCell(url) { const td = el('td'); if (url) { const i = el('img', undefined, 'snap'); i.src = url; i.alt = 'plate'; i.loading = 'lazy'; td.appendChild(i); } return td; }
+const cropCell = ev => snapCell(ev.crop_url || ev.snapshot_url, 'Plate ' + (ev.normalised_text || ev.raw_text || 'not read') + ' · ' + dhms(ev.occurred_at), [ev.snapshot_url, ev.crop_url]);
 async function refreshPEvents() {
   const [q, all] = await Promise.all([jget('/plates/events?review_status=pending&size=50'), jget('/plates/events?size=50')]);
   $('tPRev').textContent = q.total; $('tPEv').textContent = all.total;
   const qc = ['Plate', 'Time', 'Read', 'Why', 'Decision'], qt = $('pqueue');
   if (!q.items.length) empty(qt, qc, 'Nothing waiting. Uncertain plates will appear here.');
-  else { const b = head(qt, qc); q.items.forEach(ev => { const tr = el('tr'); tr.appendChild(cropCell(ev.crop_url)); tr.appendChild(el('td', hms(ev.occurred_at))); tr.appendChild(el('td', ev.normalised_text || ev.raw_text || '-'));
+  else { const b = head(qt, qc); q.items.forEach(ev => { const tr = el('tr'); tr.appendChild(cropCell(ev)); tr.appendChild(el('td', dhms(ev.occurred_at))); tr.appendChild(el('td', ev.normalised_text || ev.raw_text || '-'));
     const cand = (ev.candidates && ev.candidates[0]) || null, target = ev.matched_plate_id || (cand && cand.plate_id);
     tr.appendChild(el('td', (PWHY[ev.reason_code] || '') + (ev.matched_plate ? ' Closest: ' + ev.matched_plate + '.' : (cand ? ' Closest: ' + cand.plate + '.' : ''))));
     const td = el('td', undefined, 'row'); [['confirm', 'Same vehicle', 'primary'], ['reject', 'Reject', '']].forEach(([action, label, cls]) => { const bt = el('button', label, 'btn sm ' + cls);
       if (action === 'confirm' && !target) bt.disabled = true;
       bt.onclick = async () => { bt.disabled = true; await fetch(api('/plates/events/' + ev.id + '/review'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, plate_id: target, reviewer: 'camera-page' }) }); refreshPEvents(); refreshCounts(); };
       td.appendChild(bt); }); tr.appendChild(td); b.appendChild(tr); }); }
-  const ac = ['Plate', 'Time', 'Result', 'Read', 'Country', 'Matched'], at = $('pevents');
+  const ac = ['Plate', 'Time', 'Result', 'Read', 'Country', 'Matched', ''], at = $('pevents');
   if (!all.items.length) return empty(at, ac, 'No plate scans logged yet.');
-  const b = head(at, ac); all.items.forEach(ev => { const tr = el('tr'); tr.appendChild(cropCell(ev.crop_url)); tr.appendChild(el('td', hms(ev.occurred_at))); const r = el('td'); r.appendChild(pill(ev.outcome)); tr.appendChild(r);
-    tr.appendChild(el('td', ev.normalised_text || ev.raw_text || '-')); tr.appendChild(el('td', COUNTRY[ev.country] || ev.country)); tr.appendChild(el('td', ev.matched_plate || '-')); b.appendChild(tr); });
+  const b = head(at, ac); all.items.forEach(ev => { const tr = el('tr'); tr.appendChild(cropCell(ev)); tr.appendChild(el('td', dhms(ev.occurred_at))); const r = el('td'); r.appendChild(pill(ev.outcome)); tr.appendChild(r);
+    tr.appendChild(el('td', ev.normalised_text || ev.raw_text || '-')); tr.appendChild(el('td', COUNTRY[ev.country] || ev.country)); tr.appendChild(el('td', ev.matched_plate || '-')); tr.appendChild(delCell('this plate scan and its photos', '/plates/events/' + ev.id, refreshPEvents)); b.appendChild(tr); });
 }
 $('day').value = today(); $('day').onchange = refreshAttendance;
 renderSlots(); route(); setInterval(refreshCounts, 20000);

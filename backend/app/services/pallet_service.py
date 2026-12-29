@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import threading
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import BinaryIO
 
@@ -80,6 +81,27 @@ class PalletService:
             raise PalletError(413, "video_too_large", f"The video is larger than {MAX_UPLOAD_MB} MB.")
         return dest.stem
 
+    def delete(self, vid: str) -> None:
+        """Removes the video and everything made from it: photos, answers and the real count."""
+        path = self.video(vid)
+        if not self._lock.acquire(blocking=False):
+            raise PalletError(409, "busy", "A video is being counted. Try again in a moment.")
+        try:
+            try:
+                path.unlink()
+            except PermissionError:   # Windows only: the file is still being played
+                raise PalletError(409, "in_use", "The video is still open. Close it and try again.") from None
+            shutil.rmtree(self.root / "frames" / vid, ignore_errors=True)
+            (self.root / "results" / f"{vid}.json").unlink(missing_ok=True)
+            log, truth = self.compare_log(), self.truth()
+            runs = {k: r for k, r in log["runs"].items() if k.rsplit("/", 1)[1] != vid}
+            if len(runs) != len(log["runs"]):
+                write_json(self.root / "compare.json", {**log, "runs": runs})
+            if truth.pop(vid, None) is not None:
+                write_json(self.root / "truth.json", truth)
+        finally:
+            self._lock.release()
+
     # ---- counting ----
     def frames(self, vid: str) -> list[dict]:
         """The chosen photos, picked once and kept."""
@@ -102,7 +124,7 @@ class PalletService:
         finally:
             self._lock.release()
         notes = ["The main AI model did not answer, so the backup was used."] if meta["backup_used"] else []
-        record = {"video_id": vid, "analysed_at": datetime.now().isoformat(timespec="seconds"), **meta, "frames": chosen,
+        record = {"video_id": vid, "analysed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **meta, "frames": chosen,
                   "checks": notes + checks(result), "result": result.model_dump()}
         write_json(self.root / "results" / f"{vid}.json", record)
         return record
