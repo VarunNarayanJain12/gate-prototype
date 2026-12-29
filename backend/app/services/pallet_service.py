@@ -123,17 +123,18 @@ class PalletService:
         write_json(self.root / "truth.json", truth)
 
     def records(self, vid: str) -> list[dict]:
-        """Every saved answer for a video: the normal count first, then the model comparison runs."""
+        """Every saved answer for a video: the normal count, then the comparison runs with the main model's first."""
         self.video(vid)
         main = read_json(self.root / "results" / f"{vid}.json", None)
-        out = [main] if main else []
+        runs = []
         for key, r in self.compare_log()["runs"].items():
             model, v = key.rsplit("/", 1)
             if v == vid:
-                out.append({"video_id": vid, "model": model, "provider": "cheaper", "seconds": r["seconds"], "cost": r["cost"],
+                runs.append({"video_id": vid, "model": model, "provider": "cheaper", "seconds": r["seconds"], "cost": r["cost"],
                             "usage": r["usage"], "frames": read_json(self.root / "frames" / vid / "frames.json", []),
                             "checks": checks(Analysis.model_validate(r["result"])), "result": r["result"]})
-        return out
+        best = counter.PalletConfig().pallet_model
+        return ([main] if main else []) + sorted(runs, key=lambda r: r["model"] != best)
 
     def overview(self) -> list[dict]:
         truth, out = self.truth(), []

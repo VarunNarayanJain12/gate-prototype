@@ -208,3 +208,12 @@ def test_switched_off_means_no_pallet_routes(tmp_path):
     with TestClient(make(tmp_path, enabled=False)) as c:
         assert c.get("/health").json()["pallets"] is False
         assert c.get(API + "/videos").status_code == 404 and c.get("/pallets.js").status_code == 404
+
+
+def test_main_model_answer_is_shown_before_other_models(client, monkeypatch):
+    monkeypatch.setenv("PALLET_MODEL", "good")
+    run = {"layers": [[6, 4]], "cost": 0.002, "seconds": 3, "usage": {}}
+    write_json(client.root / "compare.json", {"spent": 0, "runs": {
+        "weak/clip_1": {**run, "total": 9, "result": answer(9, (5, 4))}, "good/clip_1": {**run, "total": 10, "result": answer()}}})
+    assert [r["model"] for r in client.get(API + "/videos/clip_1/results").json()] == ["good", "weak"]
+    assert client.get(API + "/videos").json()["videos"][0]["total"] == 10

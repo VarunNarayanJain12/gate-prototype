@@ -199,3 +199,8 @@ Same 12 photos, prompt and schema for every model, through Cheaper Inference (zd
 - Caddy: 320 MB limit for pallet uploads only, 290 s reply limit.
 - `/files/app.db`: the only request in the server's current web log is our own headers-only check.
 - Tests: 104 passed.
+
+### Live and locked; 4 tested videos copied to the server (2026-12-29)
+- The owner ran `deploy/set-access.sh`. Checked from outside: every page, photo and API call needs the code; `/files/app.db` is blocked.
+- At the owner's request the 4 counted videos (IMG_3528, IMG_3532, IMG_3537, VIDEO-2026-12-16-23-46-44) with their photos and results were copied to `/opt/gate/data/pallets`. Sent encrypted through the models bucket; `transfer/pallets.bin` there is now an empty file. The other 17 videos are only on the PC.
+- Fix: a video with only comparison runs showed the first model's count (IMG_3537: 36); it now shows the main model's (Terra, 40).
